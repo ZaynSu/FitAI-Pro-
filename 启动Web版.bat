@@ -1,40 +1,51 @@
 @echo off
-setlocal
 chcp 65001 >nul
-cd /d "%~dp0fitai-web"
 
-REM Ensure node is on PATH (some users only have it in Git Bash)
+cd /d "%~dp0fitai-web"
+if errorlevel 1 (
+  echo [ERROR] fitai-web folder not found next to this bat.
+  pause
+  exit /b 1
+)
+
+REM Ensure node is on PATH
+where node >nul 2>nul
+if errorlevel 1 set "PATH=C:\Program Files\nodejs;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 (
-  if exist "C:\Program Files\nodejs\node.exe" (
-    set "PATH=C:\Program Files\nodejs;%PATH%"
-  )
+  echo [ERROR] node not found. Install Node.js from https://nodejs.org first.
+  pause
+  exit /b 1
 )
 
 set NEXT_TELEMETRY_DISABLED=1
 
-if not exist node_modules (
-  echo [FitAI Web] First run: installing dependencies (3-5 min)...
-  call npm install --no-audit --no-fund
-  if errorlevel 1 (
-    echo [FitAI Web] npm install failed. Try: cd fitai-web ^&^& npm install
-    pause
-    exit /b 1
-  )
+if not exist node_modules goto INSTALL
+goto AFTER_INSTALL
+
+:INSTALL
+echo [FitAI Web] First run: installing dependencies, please wait 3-5 min...
+call npm install --no-audit --no-fund
+if errorlevel 1 (
+  echo [ERROR] npm install failed.
+  pause
+  exit /b 1
 )
 
+:AFTER_INSTALL
 if not exist .env (
-  echo [FitAI Web] Creating .env from template...
   copy .env.example .env >nul
-  echo.
-  echo *** Edit fitai-web\.env to set DEEPSEEK_API_KEY for AI features.
-  echo *** Without a key, AI features fall back to mock results.
-  echo.
+  echo [FitAI Web] Created .env from template. Edit it to set DEEPSEEK_API_KEY.
 )
 
 if not exist prisma\dev.db (
-  echo [FitAI Web] Initializing database...
+  echo [FitAI Web] Initializing SQLite database...
   call node_modules\.bin\prisma db push
+  if errorlevel 1 (
+    echo [ERROR] prisma db push failed.
+    pause
+    exit /b 1
+  )
 )
 
 echo.
