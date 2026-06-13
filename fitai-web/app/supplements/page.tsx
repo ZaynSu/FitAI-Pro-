@@ -1,15 +1,449 @@
-export default function Page() {
-  return <PortingNotice page="补剂推荐" pyFile="pages/2_补剂推荐.py" tabs={["智能推荐", "品牌产品库", "我的评测", "AI 顾问", "补剂周期"]} />;
-}
-function PortingNotice({ page, pyFile, tabs }: { page: string; pyFile: string; tabs: string[] }) {
+// 补剂推荐 — 复刻 pages/2_补剂推荐.py
+// 6 tab: 个性化推荐 / 品牌库 / 产品库 / 我要打分 / 我的服用周期 / AI 营养师
+import Link from "next/link";
+import { loadProfile } from "@/lib/profile";
+import { loadChat } from "@/lib/chat";
+import { getCategoryInfo, getGoalStack, getDimensions } from "@/lib/supplement-data";
+import {
+  getAllBrands, getBrand, getProductsByBrand, getProductsByCategory,
+  getProduct, getAllSupplementCategories, getProductRatings, getProductScoreSummary,
+  getSupplementCycles, getActiveSupplementCycle, parseJsonField,
+} from "@/lib/supplements";
+import { Tabs } from "@/components/tabs";
+import { ChatBox } from "@/components/chat-box";
+import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction } from "./actions";
+
+export const dynamic = "force-dynamic";
+
+export default async function SupplementsPage({ searchParams }: { searchParams: { p?: string; b?: string } }) {
+  if (searchParams.p) return <ProductDetail id={Number(searchParams.p)} />;
+  if (searchParams.b) return <BrandDetail id={Number(searchParams.b)} />;
+
+  const profile = await loadProfile();
+  const allBrands = await getAllBrands();
+  const allCats = await getAllSupplementCategories();
+  const chatHistory = await loadChat("supplement", 100);
+
+  const goal = profile?.goal ?? "健康维持";
+  const stack = getGoalStack(goal);
+  const coreData = await Promise.all(stack.coreCategories.map(async (c) => ({
+    category: c,
+    products: (await getProductsByCategory(c)).slice(0, 3),
+  })));
+
   return (
-    <div className="card text-center py-16">
-      <div className="text-5xl">🚧</div>
-      <h1 className="font-display text-3xl text-cyan-brand mt-3">{page}</h1>
-      <p className="text-slate-400 mt-2 text-sm">原 {pyFile} 正在 1:1 移植到新栈中(下一轮提交)。</p>
-      <div className="mt-4 flex flex-wrap gap-2 justify-center">
-        {tabs.map((t) => <span key={t} className="pill border border-cyan-brand/30 text-cyan-brand text-xs">{t}</span>)}
+    <div className="space-y-6">
+      <header>
+        <h1 className="font-display text-4xl bg-gradient-to-r from-mint-brand to-cyan-brand bg-clip-text text-transparent">
+          💊 补剂中心
+        </h1>
+        <p className="text-slate-400 text-sm mt-2">
+          覆盖 {allBrands.length} 个品牌 · 五维社区评分 · AI 个性化推荐
+        </p>
+      </header>
+
+      <Tabs
+        defaultValue="rec"
+        items={[
+          { value: "rec", label: "🎯 个性化推荐" },
+          { value: "brand", label: "🏷 品牌库" },
+          { value: "products", label: "📦 产品库" },
+          { value: "rate", label: "⭐ 我要打分" },
+          { value: "ai", label: "🤖 AI 营养师" },
+        ]}
+      >
+        {{
+          rec: (
+            <div className="space-y-4">
+              {!profile ? (
+                <div className="card text-amber-300">⚠️ 请先在「用户档案」填写个人信息以获取个性化推荐</div>
+              ) : (
+                <>
+                  <div className="card flex items-center gap-4">
+                    <span className="text-slate-400 text-xs">基于目标:</span>
+                    <span className="font-display text-xl text-mint-brand">{goal}</span>
+                    <span className="text-slate-400 text-xs">{stack.description}</span>
+                  </div>
+                  <p className="text-slate-300 font-bold">🎯 推荐核心品类</p>
+                  <div className="grid md:grid-cols-3 gap-3">
+                    {coreData.map(({ category, products }) => {
+                      const info = getCategoryInfo(category);
+                      return (
+                        <div key={category} className="card">
+                          <div className="text-3xl">{info.emoji}</div>
+                          <div className="text-mint-brand font-bold mt-1">{category}</div>
+                          <div className="text-slate-400 text-xs mt-1">{info.description}</div>
+                          <div className="text-amber-300 text-xs mt-3">热门产品:</div>
+                          {products.map((p) => (
+                            <div key={p.id} className="text-slate-300 text-sm mt-1">
+                              • {p.brand.nameCn} - {p.seriesName.slice(0, 18)}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-slate-300 font-bold mt-4">➕ 进阶可选品类</p>
+                  <div className="grid md:grid-cols-3 gap-3">
+                    {stack.advancedCategories.map((c) => {
+                      const info = getCategoryInfo(c);
+                      return (
+                        <div key={c} className="card opacity-75">
+                          <div className="text-2xl">{info.emoji}</div>
+                          <div className="text-mint-brand">{c}</div>
+                          <div className="text-slate-400 text-xs mt-1">{info.description}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          ),
+
+          brand: (
+            <div className="grid md:grid-cols-3 gap-3">
+              {allBrands.map((b) => (
+                <Link
+                  key={b.id}
+                  href={`/supplements?b=${b.id}`}
+                  className="card hover:border-mint-brand/60 transition block"
+                >
+                  <div className="text-3xl">{b.logoEmoji}</div>
+                  <div className="text-mint-brand font-bold mt-1">{b.nameCn}</div>
+                  <div className="text-slate-400 text-xs">{b.nameEn} · {b.country}</div>
+                  <div className="pill border border-mint-brand/40 text-mint-brand text-xs mt-2">{b.tier}</div>
+                  <div className="text-slate-300 text-sm mt-2 leading-relaxed">{b.description}</div>
+                </Link>
+              ))}
+            </div>
+          ),
+
+          products: <ProductList allCats={allCats} allBrands={allBrands} />,
+
+          rate: <RatingForm allCats={allCats} userName={profile?.name ?? "匿名用户"} />,
+
+          ai: (
+            <ChatBox
+              module="supplement"
+              initial={chatHistory as any}
+              starters={[
+                "75kg增肌该选什么蛋白粉?",
+                "乳糖不耐受推荐",
+                "金标乳清和ISO100哪个好?",
+                "学生党性价比之选",
+                "减脂期补剂组合",
+              ]}
+              placeholder="向 AI 营养师提问..."
+            />
+          ),
+        }}
+      </Tabs>
+    </div>
+  );
+}
+
+async function ProductList({ allCats, allBrands }: { allCats: string[]; allBrands: any[] }) {
+  const products = await getProductsByCategory();
+  return (
+    <div className="space-y-2">
+      <div className="text-slate-400 text-sm">共 {products.length} 个产品 · 点击进入详情</div>
+      {products.map((p) => (
+        <Link
+          key={p.id}
+          href={`/supplements?p=${p.id}`}
+          className="card flex items-start gap-3 hover:border-mint-brand/40 transition"
+        >
+          <div className="text-3xl">{getCategoryInfo(p.category).emoji}</div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-bold text-mint-brand">{p.brand.logoEmoji} {p.brand.nameCn}</span>
+              {p.verified === 0 && <span className="pill border border-amber-300/30 text-amber-300 text-xs">⚠ 待审核</span>}
+            </div>
+            <div className="text-slate-100 text-sm mt-1">{p.seriesName}</div>
+            <div className="text-amber-300 text-xs mt-1">💰 ¥{p.refPriceMin ?? 0} - {p.refPriceMax ?? 0}</div>
+          </div>
+          <div className="text-mint-brand text-sm">→</div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+async function RatingForm({ allCats, userName }: { allCats: string[]; userName: string }) {
+  const products = await getProductsByCategory(allCats[0]);
+  return (
+    <form action={submitRatingAction} className="card space-y-4">
+      <p className="text-slate-300 font-bold">分享你的真实使用体验,帮助其他用户</p>
+      <label className="block">
+        <span className="label">1. 选择品类</span>
+        <select name="rateCategory" className="input" defaultValue={allCats[0]}>
+          {allCats.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </label>
+      <label className="block">
+        <span className="label">2. 选择产品 (默认显示首品类下的产品,如需切换请先在产品库选)</span>
+        <select name="productId" className="input">
+          {products.map((p) => <option key={p.id} value={p.id}>{p.brand.nameCn} - {p.seriesName}</option>)}
+        </select>
+      </label>
+      <label className="block">
+        <span className="label">3. 你使用的口味(可选)</span>
+        <input className="input" name="flavor" placeholder="如:巧克力" />
+      </label>
+      <p className="text-slate-300 text-sm font-bold mt-2">4. 五维评分(1-10 分)</p>
+      <div className="grid grid-cols-5 gap-2">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <label key={i} className="block">
+            <span className="label">维度 {i}</span>
+            <input type="number" name={`dim${i}`} min={1} max={10} defaultValue={7} className="input" />
+          </label>
+        ))}
       </div>
+      <label className="block">
+        <span className="label">5. 写下你的使用感受</span>
+        <textarea name="review" rows={3} className="input" placeholder="例如:溶解度很好,几乎没结块,口味偏甜..." required />
+      </label>
+      <label className="block">
+        <span className="label">你的昵称</span>
+        <input className="input" name="userName" defaultValue={userName} />
+      </label>
+      <button className="btn-primary w-full">✅ 提交评价</button>
+    </form>
+  );
+}
+
+// ============ 品牌详情 ============
+async function BrandDetail({ id }: { id: number }) {
+  const brand = await getBrand(id);
+  if (!brand) return <div className="card">品牌未找到。<Link className="text-cyan-brand" href="/supplements">← 返回</Link></div>;
+  const products = await getProductsByBrand(id);
+  const byCategory: Record<string, typeof products> = {};
+  for (const p of products) {
+    if (!byCategory[p.category]) byCategory[p.category] = [];
+    byCategory[p.category].push(p);
+  }
+
+  return (
+    <div className="space-y-4">
+      <Link href="/supplements" className="text-cyan-brand text-sm">← 返回品牌列表</Link>
+      <header className="card flex items-start gap-4">
+        <div className="text-7xl">{brand.logoEmoji}</div>
+        <div className="flex-1">
+          <div className="text-mint-brand font-bold text-2xl">{brand.nameCn}</div>
+          <div className="text-slate-400 text-sm">{brand.nameEn}</div>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="text-slate-400 text-xs">🌍 {brand.country}</span>
+            <span className="pill border border-mint-brand/40 text-mint-brand text-xs">{brand.tier}</span>
+          </div>
+          <div className="text-slate-300 text-sm mt-3 leading-relaxed">{brand.description}</div>
+        </div>
+      </header>
+
+      <p className="text-slate-300 font-bold">📦 该品牌收录的产品 ({products.length} 个)</p>
+      {Object.entries(byCategory).map(([cat, ps]) => (
+        <div key={cat} className="card">
+          <div className="text-cyan-brand font-bold mb-2">{getCategoryInfo(cat).emoji} {cat} ({ps.length})</div>
+          <ul className="space-y-1">
+            {ps.map((p) => (
+              <li key={p.id}>
+                <Link href={`/supplements?p=${p.id}`} className="flex justify-between items-center px-2 py-2 rounded hover:bg-ink-900/60">
+                  <div>
+                    <span className="text-slate-100">{p.seriesName}</span>
+                    {p.verified === 0 && <span className="pill border border-amber-300/30 text-amber-300 text-xs ml-2">⚠ 待审核</span>}
+                    <div className="text-xs text-amber-300">💰 ¥{p.refPriceMin ?? 0} - {p.refPriceMax ?? 0}</div>
+                  </div>
+                  <span className="text-cyan-brand text-sm">查看 →</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ============ 产品详情 ============
+async function ProductDetail({ id }: { id: number }) {
+  const p = await getProduct(id);
+  if (!p) return <div className="card">产品不存在。<Link className="text-cyan-brand" href="/supplements">← 返回</Link></div>;
+  const catInfo = getCategoryInfo(p.category);
+  const dims = getDimensions(p.category);
+  const summary = await getProductScoreSummary(id);
+  const ratings = await getProductRatings(id, 50);
+  const sizes = parseJsonField<string[]>(p.sizes, []);
+  const flavors = parseJsonField<string[]>(p.flavors, []);
+  const keyFeatures = parseJsonField<string[]>(p.keyFeatures, []);
+  const certifications = parseJsonField<string[]>(p.certifications, []);
+  const targetUsers = parseJsonField<string[]>(p.targetUsers, []);
+
+  const activeCycle = await getActiveSupplementCycle(p.seriesName, p.category);
+  const allCycles = await getSupplementCycles(p.seriesName, p.category);
+  const pastCycles = allCycles.filter((c) => c.endDate);
+
+  let daysSoFar: number | string = "—";
+  if (activeCycle) {
+    const start = new Date(activeCycle.startDate + "T00:00:00Z").getTime();
+    daysSoFar = Math.round((Date.now() - start) / 86400000) + 1;
+  }
+
+  return (
+    <div className="space-y-5">
+      <Link href="/supplements" className="text-cyan-brand text-sm">← 返回列表</Link>
+
+      {/* 顶部 */}
+      <header className="card flex items-start gap-4">
+        <div className="text-7xl">{catInfo.emoji}</div>
+        <div className="flex-1">
+          <div className="text-mint-brand font-bold text-xl">{p.brand.logoEmoji} {p.brand.nameCn}</div>
+          <h2 className="font-display text-xl text-slate-100 mt-1">{p.seriesName}</h2>
+          <div className="text-amber-300 text-sm mt-1">💰 ¥{p.refPriceMin ?? 0} - {p.refPriceMax ?? 0}</div>
+          <div className="text-xs text-slate-500 mt-1">{p.category}{p.subcategory ? ` · ${p.subcategory}` : ""}</div>
+        </div>
+      </header>
+
+      {/* 评分面板 */}
+      <section className="grid md:grid-cols-2 gap-4">
+        {summary ? (
+          <div className="card">
+            <div className="font-display text-6xl text-amber-400">{summary.overall.toFixed(1)}</div>
+            <div className="text-xs text-slate-400 mt-1">综合评分 · 满分 10.0</div>
+            <div className="text-amber-400 text-lg tracking-widest mt-2">
+              {"★".repeat(Math.floor(summary.overall / 2))}{"☆".repeat(5 - Math.floor(summary.overall / 2))}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">{summary.count} 条评价</div>
+          </div>
+        ) : (
+          <div className="card text-center text-slate-500">还未评分 · 「⭐ 我要打分」Tab 第一个评分</div>
+        )}
+
+        <div className="card space-y-2">
+          {summary ? dims.map((dim, i) => {
+            const score = (summary as any)[`dim${i + 1}`] ?? 0;
+            const pct = (score / 10) * 100;
+            return (
+              <div key={dim} className="flex items-center gap-2 text-xs">
+                <span className="text-slate-300 w-20">{dim}</span>
+                <div className="flex-1 bg-ink-900 rounded h-2 overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-mint-brand to-cyan-brand" style={{ width: `${pct}%` }} />
+                </div>
+                <span className="text-mint-brand w-12 text-right">{score.toFixed(1)}/10</span>
+              </div>
+            );
+          }) : <div className="text-slate-500 text-sm">还没有评分数据</div>}
+        </div>
+      </section>
+
+      {/* 描述 + 卖点 */}
+      <section className="card">
+        <div className="text-slate-200 text-sm leading-relaxed">{p.description}</div>
+        {keyFeatures.length > 0 && (
+          <>
+            <p className="text-mint-brand font-bold text-sm mt-3">✓ 核心卖点</p>
+            {keyFeatures.map((f, i) => <div key={i} className="text-mint-brand text-sm">✓ {f}</div>)}
+          </>
+        )}
+        <div className="grid md:grid-cols-2 gap-3 mt-3 text-xs text-slate-400">
+          <div>🕐 服用时机:<span className="text-slate-200 ml-1">{p.usageTiming ?? "—"}</span></div>
+          <div>📏 推荐剂量:<span className="text-slate-200 ml-1">{p.dosage ?? "—"}</span></div>
+          <div>📦 规格:<span className="text-slate-200 ml-1">{sizes.join(" / ") || "—"}</span></div>
+          {flavors.length > 0 && (
+            <div>🍬 口味:<span className="text-slate-200 ml-1">{flavors.slice(0, 6).join(" / ")}{flavors.length > 6 ? ` 等 ${flavors.length} 种` : ""}</span></div>
+          )}
+        </div>
+        {certifications.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {certifications.map((c) => <span key={c} className="pill border border-cyan-brand/40 text-cyan-brand text-[10px]">{c}</span>)}
+          </div>
+        )}
+        {p.cautions && <div className="text-rose-brand text-xs mt-2">⚠ {p.cautions}</div>}
+      </section>
+
+      {/* 服用周期 */}
+      <section className="card">
+        <div className="card-title mb-2">💊 我的服用周期</div>
+        {activeCycle ? (
+          <>
+            <div className="rounded-lg p-3 mb-3 border border-mint-brand/30 bg-mint-brand/5">
+              <span className="text-mint-brand font-bold">🟢 进行中</span>
+              <span className="text-slate-300 text-sm ml-2">· 已服用 <b className="text-mint-brand">第 {daysSoFar} 天</b></span>
+              <div className="text-xs text-slate-400 mt-1">开始日期:{activeCycle.startDate} · 剂量:{activeCycle.dosage ?? "—"}</div>
+            </div>
+            <form action={endCycleAction} className="flex gap-2 items-end">
+              <input type="hidden" name="id" value={activeCycle.id} />
+              <label className="flex-1">
+                <span className="label">结束备注(可选)</span>
+                <input className="input" name="endNote" placeholder="例如:用完了一罐" />
+              </label>
+              <button className="btn-ghost text-rose-brand/80">🔚 结束本周期</button>
+            </form>
+          </>
+        ) : (
+          <details>
+            <summary className="cursor-pointer text-cyan-brand text-sm">➕ 开始一个新的服用周期</summary>
+            <form action={startCycleAction} className="mt-3 grid md:grid-cols-3 gap-2 items-end">
+              <input type="hidden" name="productName" value={p.seriesName} />
+              <input type="hidden" name="brand" value={p.brand.nameCn} />
+              <input type="hidden" name="category" value={p.category} />
+              <label><span className="label">开始日期</span><input className="input" type="date" name="startDate" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
+              <label><span className="label">剂量备注</span><input className="input" name="dosage" placeholder="每天1勺 30g" /></label>
+              <label><span className="label">备注(可选)</span><input className="input" name="notes" placeholder="训练后服用" /></label>
+              <button className="btn-primary md:col-span-3">✅ 开始服用周期</button>
+            </form>
+          </details>
+        )}
+        {pastCycles.length > 0 && (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-slate-300 text-sm">📋 历史周期 ({pastCycles.length} 次)</summary>
+            <ul className="mt-2 space-y-1">
+              {pastCycles.map((c) => {
+                const dur = c.endDate
+                  ? Math.round((new Date(c.endDate + "T00:00:00Z").getTime() - new Date(c.startDate + "T00:00:00Z").getTime()) / 86400000) + 1
+                  : "—";
+                return (
+                  <li key={c.id} className="text-sm rounded px-3 py-2 bg-ink-900/50 border-l-2 border-cyan-brand">
+                    <span className="text-cyan-brand">{c.startDate} ~ {c.endDate}</span>
+                    <span className="text-slate-300 ml-2">· 共 {dur} 天</span>
+                    {c.notes && <div className="text-xs text-slate-500 mt-1">{c.notes}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
+      </section>
+
+      {/* 评论流 */}
+      <section className="card">
+        <div className="card-title mb-3">💬 全部评价</div>
+        {ratings.length === 0 ? (
+          <div className="text-slate-400 text-sm">还没有评价。「⭐ 我要打分」Tab 来当第一个吧!</div>
+        ) : (
+          <ul className="space-y-2">
+            {ratings.map((r) => {
+              const full = Math.floor((r.overall ?? 0) / 2);
+              return (
+                <li key={r.id} className="rounded-lg p-3 bg-ink-900/50 border border-ink-600">
+                  <div className="flex justify-between items-center text-sm">
+                    <div>
+                      <span className="text-mint-brand font-semibold">👤 {r.userName ?? "匿名"}</span>
+                      <span className="text-amber-400 mx-2">{"★".repeat(full)}{"☆".repeat(5 - full)}</span>
+                      <span className="text-xs text-slate-500">{r.overall?.toFixed(1)}{r.flavor ? ` · ${r.flavor}` : ""}</span>
+                    </div>
+                    <span className="text-xs text-slate-500">{r.createdAt.toISOString().slice(0, 16).replace("T", " ")}</span>
+                  </div>
+                  <div className="text-slate-200 text-sm mt-2">{r.review}</div>
+                  <form action={likeRatingAction} className="text-right">
+                    <input type="hidden" name="id" value={r.id} />
+                    <button className="text-cyan-brand text-xs">👍 {r.likes}</button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
