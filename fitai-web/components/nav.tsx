@@ -9,7 +9,10 @@ const items = [
   { href: "/training", label: "训练", emoji: "🏋️" },
   { href: "/anatomy", label: "解剖图", emoji: "🧬" },
   { href: "/posture", label: "体态评估", emoji: "🧍" },
+  { href: "/injuries", label: "伤病", emoji: "🩹" },
   { href: "/supplements", label: "补剂", emoji: "💊" },
+  { href: "/gear", label: "装备", emoji: "🎽" },
+  { href: "/cycle", label: "周期", emoji: "🌙" },
   { href: "/coach", label: "AI 教练", emoji: "🤖" },
 ];
 

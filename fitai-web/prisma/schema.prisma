@@ -32,6 +32,8 @@ model User {
   injuries          Injury[]
   postureAssessments PostureAssessment[]
   chatHistory       ChatMessage[]
+  cycles            CycleRecord[]
+  gear              Gear[]
 }
 
 // 训练计划 -----------------------------------------------------
@@ -157,6 +159,36 @@ model PostureAssessment {
   summary     String?
   createdAt   DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id])
+}
+
+// 月经周期 -----------------------------------------------------
+model CycleRecord {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1)
+  startDate   DateTime // 经期开始日
+  endDate     DateTime? // 经期结束日(选填)
+  flow        String?  // light / medium / heavy
+  symptoms    String?  // 痛经/腰酸/情绪低落等
+  notes       String?
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, startDate])
+}
+
+// 装备 ---------------------------------------------------------
+model Gear {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @default(1)
+  name         String
+  brand        String?
+  category     String   // 护腕 / 腰带 / 助力带 / 鞋 / 服饰 / 其他
+  purchasedAt  DateTime?
+  priceCny     Float?
+  rating       Int?     // 1-5
+  review       String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id])
 }
 
 // AI 教练对话 --------------------------------------------------

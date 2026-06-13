@@ -21,8 +21,8 @@ export default async function ProfilePage() {
           options={[["male", "男"], ["female", "女"], ["other", "其他"]]} />
         <Field label="身高 (cm)" name="heightCm" type="number" step="0.1" defaultValue={user?.heightCm ?? ""} />
         <Field label="体重 (kg)" name="weightKg" type="number" step="0.1" defaultValue={user?.weightKg ?? ""} />
-        <Select label="训练目标" name="goal" defaultValue={user?.goal ?? "肌肥大"}
-          options={[["肌肥大", "肌肥大"], ["减脂", "减脂"], ["力量", "力量"], ["运动表现", "运动表现"], ["健康", "健康"]]} />
+        <Select label="训练目标" name="goal" defaultValue={user?.goal ?? "增肌"}
+          options={[["增肌", "增肌"], ["减脂", "减脂"], ["力量", "力量"], ["运动表现", "运动表现"], ["健康", "健康"]]} />
         <Select label="训练水平" name="fitnessLevel" defaultValue={user?.fitnessLevel ?? "进阶"}
           options={[["新手", "新手 (<1 年)"], ["进阶", "进阶 (1-3 年)"], ["高阶", "高阶 (3 年+)"]]} />
         <Field label="训练年限 (年)" name="trainingYears" type="number" step="0.5" defaultValue={user?.trainingYears ?? ""} />

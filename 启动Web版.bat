@@ -38,14 +38,13 @@ if not exist .env (
   echo [FitAI Web] Created .env from template. Edit it to set DEEPSEEK_API_KEY.
 )
 
-if not exist prisma\dev.db (
-  echo [FitAI Web] Initializing SQLite database...
-  call node_modules\.bin\prisma db push
-  if errorlevel 1 (
-    echo [ERROR] prisma db push failed.
-    pause
-    exit /b 1
-  )
+REM Always sync schema (safe & fast when already in sync)
+echo [FitAI Web] Syncing database schema...
+call node_modules\.bin\prisma db push >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] prisma db push failed.
+  pause
+  exit /b 1
 )
 
 echo.

@@ -4,30 +4,40 @@ import { buildUserMemoryPrompt } from "@/lib/memory";
 
 export const runtime = "nodejs";
 
+const PLACEHOLDER = /^sk-x+$/i;
+
 export async function POST(req: NextRequest) {
   const { messages } = (await req.json()) as { messages: { role: "user" | "assistant"; content: string }[] };
+  const key = process.env.DEEPSEEK_API_KEY ?? "";
 
-  if (!isConfigured()) {
+  if (!isConfigured() || PLACEHOLDER.test(key)) {
+    const tip = !key
+      ? "未在 fitai-web/.env 设置 DEEPSEEK_API_KEY。"
+      : "DEEPSEEK_API_KEY 还是模板占位值(sk-xxx...)，请改成你的真实 key 再重启服务。";
     return new Response(
-      `（未配置 DEEPSEEK_API_KEY，无法调用真实 AI。请在 fitai-web/.env.local 填入 DEEPSEEK_API_KEY 后重启。）
-
-你刚才说的是：
-> ${messages.at(-1)?.content?.slice(0, 200) ?? ""}`,
+      `${tip}\n\n你刚才说的是:\n> ${messages.at(-1)?.content?.slice(0, 200) ?? ""}`,
       { headers: { "Content-Type": "text/plain; charset=utf-8" } }
     );
   }
 
-  const memory = await buildUserMemoryPrompt();
-  const stream = await chatStream({
-    messages: [{ role: "system", content: memory }, ...messages],
-    temperature: 0.7,
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-cache",
-      "X-Accel-Buffering": "no",
-    },
-  });
+  try {
+    const memory = await buildUserMemoryPrompt();
+    const stream = await chatStream({
+      messages: [{ role: "system", content: memory }, ...messages],
+      temperature: 0.7,
+    });
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  } catch (err: any) {
+    console.error("[coach] error:", err);
+    return new Response(`[DeepSeek 调用失败] ${err.message ?? err}`, {
+      status: 200,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
 }

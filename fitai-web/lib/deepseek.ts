@@ -64,27 +64,42 @@ export async function chatStream(opts: {
     const text = await res.text().catch(() => "");
     throw new Error(`DeepSeek 流式请求失败 ${res.status}: ${text.slice(0, 300)}`);
   }
-  // 将 SSE 流转换为纯文本增量流
+  // 将 SSE 流转换为纯文本增量流。关键：SSE 行可能跨 chunk,必须缓冲到换行才解析,
+  // 否则一条 data: {...} 横跨两个 chunk 时 JSON.parse 会失败,内容全部丢失。
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   return new ReadableStream({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) return controller.close();
-      const chunk = decoder.decode(value, { stream: true });
-      for (const line of chunk.split("\n")) {
-        const t = line.trim();
-        if (!t.startsWith("data:")) continue;
-        const payload = t.slice(5).trim();
-        if (payload === "[DONE]") return controller.close();
-        try {
-          const json = JSON.parse(payload);
-          const delta = json.choices?.[0]?.delta?.content;
-          if (delta) controller.enqueue(encoder.encode(delta));
-        } catch {
-          /* 忽略心跳/不完整片段 */
+    async start(controller) {
+      let buf = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let nl: number;
+          while ((nl = buf.indexOf("\n")) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith("data:")) continue;
+            const payload = line.slice(5).trim();
+            if (payload === "[DONE]") {
+              controller.close();
+              return;
+            }
+            try {
+              const json = JSON.parse(payload);
+              const delta = json.choices?.[0]?.delta?.content;
+              if (delta) controller.enqueue(encoder.encode(delta));
+            } catch (err) {
+              console.warn("[deepseek] bad SSE line:", payload.slice(0, 120));
+            }
+          }
         }
+        controller.close();
+      } catch (err) {
+        console.error("[deepseek] stream error:", err);
+        controller.error(err);
       }
     },
   });

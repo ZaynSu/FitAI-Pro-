@@ -21,7 +21,7 @@ export async function ensureDefaultUser() {
         gender: "male",
         heightCm: 178,
         weightKg: 72,
-        goal: "肌肥大",
+        goal: "增肌",
         fitnessLevel: "进阶",
         trainingYears: 2,
       },
