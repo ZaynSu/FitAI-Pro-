@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { addRating, likeRating, addSupplementCycle, endSupplementCycle } from "@/lib/supplements";
+import { addRating, likeRating, addSupplementCycle, endSupplementCycle, addBrandUnverified, addProductUnverified, verifyProduct } from "@/lib/supplements";
 
 function num(v: FormDataEntryValue | null, def = 0): number {
   if (v === null || v === "") return def;
@@ -56,5 +56,51 @@ export async function endCycleAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await endSupplementCycle(id, new Date().toISOString().slice(0, 10), s(formData.get("endNote")) || undefined);
+  revalidatePath("/supplements");
+}
+
+// ===== 提交新产品 (Tab 5) =====
+export async function submitProductAction(formData: FormData) {
+  const mode = s(formData.get("brandMode")); // "existing" | "new"
+  let brandId = num(formData.get("brandId"));
+  if (mode === "new") {
+    const nameCn = s(formData.get("newBrandName")).trim();
+    if (!nameCn) return;
+    const b = await addBrandUnverified({
+      nameCn,
+      nameEn: s(formData.get("newBrandNameEn")),
+      country: s(formData.get("newBrandCountry")),
+      description: s(formData.get("newBrandDesc")),
+      logoEmoji: s(formData.get("newBrandEmoji")) || "🏷",
+    });
+    brandId = b.id;
+  }
+  if (!brandId) return;
+  const seriesName = s(formData.get("seriesName")).trim();
+  if (!seriesName) return;
+  await addProductUnverified({
+    brandId,
+    seriesName,
+    category: s(formData.get("category")),
+    subcategory: s(formData.get("subcategory")),
+    description: s(formData.get("description")),
+    keyFeatures: s(formData.get("keyFeatures")).split("\n").map((x) => x.trim()).filter(Boolean),
+    certifications: s(formData.get("certifications")).split("/").map((x) => x.trim()).filter(Boolean),
+    refPriceMin: num(formData.get("refPriceMin"), 0),
+    refPriceMax: num(formData.get("refPriceMax"), 0),
+    sizes: s(formData.get("sizes")).split("/").map((x) => x.trim()).filter(Boolean),
+    flavors: s(formData.get("flavors")).split("/").map((x) => x.trim()).filter(Boolean),
+    usageTiming: s(formData.get("usageTiming")),
+    dosage: s(formData.get("dosage")),
+    cautions: s(formData.get("cautions")),
+    submittedBy: s(formData.get("submitter")) || "匿名",
+  });
+  revalidatePath("/supplements");
+}
+
+export async function verifyProductAction(formData: FormData) {
+  const id = num(formData.get("id"));
+  if (!id) return;
+  await verifyProduct(id);
   revalidatePath("/supplements");
 }

@@ -2,7 +2,7 @@
 // 顶部状态栏 / 欢迎栏 / 经期关怀 / 今日训练大卡片 / 5 模块入口 / 社区 Demo
 import Link from "next/link";
 import { loadProfile } from "@/lib/profile";
-import { listSessions, getTodaySession, getSchedulesByDate, resolveDayInfo } from "@/lib/sessions";
+import { listSessions, getTodaySession, getSchedulesByDate, resolveDayInfoSync } from "@/lib/sessions";
 import { isNearPeriod } from "@/lib/period";
 import { isConfigured as aiConfigured } from "@/lib/deepseek";
 
@@ -233,7 +233,7 @@ function TodayCard({ inProgress, schedules, weekdayName }: any) {
   if (schedules.length) {
     const pending = schedules.filter((s: any) => s.status === "pending")[0];
     if (pending) {
-      const di = resolveDayInfo(pending);
+      const di = resolveDayInfoSync(pending);
       const isRest = di.is_rest;
       if (isRest) {
         return (

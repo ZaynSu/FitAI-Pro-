@@ -47,6 +47,10 @@ if errorlevel 1 (
   exit /b 1
 )
 
+REM Seed brands/products if empty (idempotent — skips when already present)
+echo [FitAI Web] Seeding brands/products if empty...
+call node_modules\.bin\tsx prisma\seed.ts
+
 echo.
 echo [FitAI Web] Starting dev server at http://localhost:3000
 echo [FitAI Web] Press Ctrl+C to stop.

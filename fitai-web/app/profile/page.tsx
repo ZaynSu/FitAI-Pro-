@@ -6,6 +6,7 @@ import {
   saveProfileAction, saveAdvancedAction, clearAdvancedAction,
   saveCycleAction, deleteCycleAction, addCycleLogAction,
 } from "./actions";
+import { ConfirmButton } from "@/components/confirm-button";
 
 export const dynamic = "force-dynamic";
 
@@ -142,9 +143,36 @@ export default async function ProfilePage() {
 
             <div className="grid grid-cols-2 gap-3">
               <button type="submit" className="btn-primary">💾 保存进阶档案</button>
-              <button formAction={clearAdvancedAction} className="btn-ghost text-rose-brand/80">🗑️ 清空进阶档案</button>
+              <ConfirmButton confirmLabel="再次点击清空进阶档案" formAction={clearAdvancedAction}>
+                🗑️ 清空进阶档案
+              </ConfirmButton>
             </div>
           </form>
+
+          {/* 进阶档案已填数据预览胶囊 */}
+          {adv && (
+            <div className="mt-4 rounded-xl border border-cyan-brand/30 bg-cyan-brand/5 p-3">
+              <p className="text-cyan-brand text-sm font-bold mb-2">📊 当前进阶数据</p>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  ["体脂率", adv.bodyFatPct, "%"],
+                  ["肌肉量", adv.muscleMass, " kg"],
+                  ["去脂体重", adv.fatFreeMass, " kg"],
+                  ["内脏脂肪", adv.visceralFat, " 级"],
+                  ["骨盐量", adv.boneMass, " kg"],
+                  ["基础代谢", adv.bmr, " kcal"],
+                  ["胸围", adv.chestCm, " cm"],
+                  ["腰围", adv.waistCm, " cm"],
+                  ["臀围", adv.hipCm, " cm"],
+                ] as const).filter(([, v]) => v).map(([k, v, u]) => (
+                  <span key={k} className="pill bg-ink-900/50 border border-cyan-brand/30 text-sm">
+                    <span className="text-slate-400">{k}:</span>
+                    <span className="text-cyan-brand font-bold ml-1">{v}{u}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </details>
       )}
 
@@ -170,7 +198,9 @@ export default async function ProfilePage() {
               <Textarea label="备注" name="cycleNotes" defaultValue={cycle?.notes ?? ""} rows={2} />
               <div className="grid grid-cols-2 gap-3">
                 <button className="btn-primary">💾 保存</button>
-                <button formAction={deleteCycleAction} className="btn-ghost text-rose-brand/80">🗑️ 清空所有经期数据</button>
+                <ConfirmButton confirmLabel="再次点击清空全部经期数据" formAction={deleteCycleAction}>
+                  🗑️ 清空所有经期数据
+                </ConfirmButton>
               </div>
             </form>
 

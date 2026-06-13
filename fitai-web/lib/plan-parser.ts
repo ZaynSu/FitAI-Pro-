@@ -189,7 +189,11 @@ function guessMuscleFromExercises(exercises: ParsedExercise[]): string {
   return top2.join("+");
 }
 
-export function parseAiPlanSmart(aiText: string): ParsedPlan {
+/**
+ * @param aiText 最后一条 AI 回复
+ * @param userQuestion 最近一条用户提问(用于推断单日 vs 周计划 + 部位)
+ */
+export function parseAiPlanSmart(aiText: string, userQuestion = ""): ParsedPlan {
   const lines = aiText.split("\n");
   const dayMarkers: { lineIdx: number; widx: number; isRest: boolean; muscle: string }[] = [];
 
@@ -198,8 +202,12 @@ export function parseAiPlanSmart(aiText: string): ParsedPlan {
     if (info) dayMarkers.push({ lineIdx: i, ...info });
   }
 
-  if (!dayMarkers.length) {
-    // 单日
+  // 用户明确说"一天/单日"→ 强制单日
+  const forceSingle = ["一天", "单日", "当天", "今天", "明天", "一次", "一日"].some((k) => userQuestion.includes(k));
+  const isRealWeekly = dayMarkers.length >= 2 && !forceSingle;
+
+  if (!isRealWeekly) {
+    // 单日(也覆盖只有 1 个天标题 / 没天标题)
     const exercises: ParsedExercise[] = [];
     const seen = new Set<string>();
     for (const line of lines) {
@@ -210,9 +218,37 @@ export function parseAiPlanSmart(aiText: string): ParsedPlan {
       }
     }
     if (!exercises.length) return { plan_type: "single", days_data: {} };
+    // 部位推断:先从用户提问+AI 标题区(前 800 字)按关键词计数
+    const partKws: Record<string, string[]> = {
+      胸: ["胸"], 背: ["背"],
+      腿: ["腿", "股四头", "股二头", "腘绳"],
+      臀: ["臀", "屁股"],
+      肩: ["肩", "三角肌"],
+      二头: ["二头", "肱二头"],
+      三头: ["三头", "肱三头"],
+      核心: ["核心", "腹肌", "卷腹"],
+      手臂: ["手臂", "胳膊"],
+    };
+    const titleZone = userQuestion + "\n" + aiText.slice(0, 800);
+    const titleScores: Record<string, number> = {};
+    for (const [p, kws] of Object.entries(partKws)) {
+      let s = 0;
+      for (const kw of kws) s += titleZone.split(kw).length - 1;
+      if (s > 0) titleScores[p] = s;
+    }
+    let muscle = "未指定";
+    const sorted = Object.entries(titleScores).sort((a, b) => b[1] - a[1]);
+    if (sorted.length === 1) muscle = sorted[0][0];
+    else if (sorted.length > 1) {
+      const top2 = sorted[1][1];
+      const top1 = sorted[0][1];
+      if (top2 >= 1 && top2 >= top1 * 0.25) muscle = `${sorted[0][0]}+${sorted[1][0]}`;
+      else muscle = sorted[0][0];
+    }
+    if (muscle === "未指定") muscle = guessMuscleFromExercises(exercises);
     return {
       plan_type: "single",
-      days_data: { single: { muscle_group: guessMuscleFromExercises(exercises), is_rest: false, exercises } },
+      days_data: { single: { muscle_group: muscle, is_rest: false, exercises } },
     };
   }
 

@@ -1,10 +1,12 @@
-// 训练会话查询封装 — 对齐 database.py 的 list_sessions / get_today_session
+// 训练会话/日程查询封装 — 对齐 database.py 的 list_sessions / get_today_session /
+// get_schedules_by_date / _resolve_day_info 等
 import { prisma, DEFAULT_USER_ID } from "./prisma";
+import { loadProfile } from "./profile";
 
 export async function listSessions(limit = 30) {
   return prisma.workoutSession.findMany({
-    where: { userId: DEFAULT_USER_ID },
-    orderBy: { sessionDate: "desc" },
+    where: { userId: DEFAULT_USER_ID, status: "finished" },
+    orderBy: [{ sessionDate: "desc" }, { id: "desc" }],
     take: limit,
   });
 }
@@ -13,7 +15,7 @@ export async function getTodaySession() {
   const today = new Date().toISOString().slice(0, 10);
   return prisma.workoutSession.findFirst({
     where: { userId: DEFAULT_USER_ID, sessionDate: today, status: "in_progress" },
-    orderBy: { createdAt: "desc" },
+    orderBy: { id: "desc" },
   });
 }
 
@@ -25,16 +27,66 @@ export async function getSchedulesByDate(date: string) {
   });
 }
 
-/** 把 schedule + plan.daysData 解析出当天该训练的 day_info (muscle_group / exercises / is_rest) */
-export function resolveDayInfo(schedule: { weekdayIndex: number | null; plan: { planType: string; daysData: string } }) {
+export interface ResolvedDay {
+  muscle_group: string;
+  is_rest: boolean;
+  is_period: boolean;
+  exercises: any[];
+}
+
+/** 完整对齐 database.py 的 _resolve_day_info — 含 period_rest 处理 + 性别检查 */
+export async function resolveDayInfo(schedule: {
+  notes?: string | null;
+  weekdayIndex?: number | null;
+  plan: { planType: string; daysData: string };
+}): Promise<ResolvedDay> {
+  const notes = (schedule.notes ?? "").toLowerCase();
+  if (notes === "period_rest") {
+    const profile = await loadProfile();
+    if (profile?.gender === "女") {
+      return { muscle_group: "经期休息", is_rest: true, is_period: true, exercises: [] };
+    }
+  }
+  let day: any = {};
   try {
     const days = JSON.parse(schedule.plan.daysData);
-    if (schedule.plan.planType === "single") {
-      return days.single ?? days[0] ?? { muscle_group: "训练", is_rest: false, exercises: [] };
+    if (schedule.plan.planType === "single") day = days.single ?? {};
+    else {
+      const widx = schedule.weekdayIndex ?? 0;
+      day = days[String(widx)] ?? days[widx] ?? {};
     }
-    const idx = schedule.weekdayIndex ?? new Date().getDay();
-    return days[String(idx)] ?? days[idx] ?? { muscle_group: "训练", is_rest: false, exercises: [] };
-  } catch {
-    return { muscle_group: "训练", is_rest: false, exercises: [] };
+  } catch {}
+  return {
+    muscle_group: day.muscle_group ?? "未指定",
+    is_rest: !!day.is_rest,
+    is_period: false,
+    exercises: day.exercises ?? [],
+  };
+}
+
+/** 同步版(给纯客户端组件用,已传入 plan.daysData) */
+export function resolveDayInfoSync(schedule: {
+  notes?: string | null;
+  weekdayIndex?: number | null;
+  plan: { planType: string; daysData: string };
+}): ResolvedDay {
+  const notes = (schedule.notes ?? "").toLowerCase();
+  if (notes === "period_rest") {
+    return { muscle_group: "经期休息", is_rest: true, is_period: true, exercises: [] };
   }
+  let day: any = {};
+  try {
+    const days = JSON.parse(schedule.plan.daysData);
+    if (schedule.plan.planType === "single") day = days.single ?? {};
+    else {
+      const widx = schedule.weekdayIndex ?? 0;
+      day = days[String(widx)] ?? days[widx] ?? {};
+    }
+  } catch {}
+  return {
+    muscle_group: day.muscle_group ?? "未指定",
+    is_rest: !!day.is_rest,
+    is_period: false,
+    exercises: day.exercises ?? [],
+  };
 }

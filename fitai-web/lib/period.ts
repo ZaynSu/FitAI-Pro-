@@ -71,24 +71,18 @@ export async function getRecentMenstrualLogs(limit = 12) {
   });
 }
 
-/** 预测未来 N 周经期日期 */
-export async function predictPeriodDates(weeksAhead = 8) {
+/** 预测未来 N 周经期日期范围列表 */
+export async function predictPeriodDates(weeksAhead = 8): Promise<Array<{ start: string; end: string }>> {
   const cycle = await getMenstrualCycle();
-  if (!cycle?.lastStartDate) return [] as Array<{ start: string; end: string }>;
-
+  if (!cycle?.lastStartDate) return [];
   const cycleLen = cycle.cycleLength;
   const periodLen = cycle.periodLength;
   const last = parseIsoDate(cycle.lastStartDate);
-
-  // 从最近的经期开始,向前推 N 周
   const horizonMs = weeksAhead * 7 * MS_DAY;
   const out: Array<{ start: string; end: string }> = [];
   let cur = last.getTime();
   const today = Date.now();
-
-  // 先向前推到今天之前的最后一次预期开始
   while (cur + cycleLen * MS_DAY < today) cur += cycleLen * MS_DAY;
-
   for (let i = 0; i < 20 && cur < today + horizonMs; i++) {
     const start = new Date(cur);
     const end = new Date(cur + (periodLen - 1) * MS_DAY);
@@ -98,10 +92,21 @@ export async function predictPeriodDates(weeksAhead = 8) {
   return out;
 }
 
+/** 预测未来所有经期天数集合 (ISO date string) — 用于批量安排避开 */
+export async function predictPeriodDateSet(weeksAhead = 12): Promise<Set<string>> {
+  const ranges = await predictPeriodDates(weeksAhead);
+  const set = new Set<string>();
+  for (const r of ranges) {
+    const s = parseIsoDate(r.start).getTime();
+    const e = parseIsoDate(r.end).getTime();
+    for (let t = s; t <= e; t += MS_DAY) set.add(isoDate(new Date(t)));
+  }
+  return set;
+}
+
 /**
- * 经期关系判断 — 对齐 database.py 的 is_near_period
- * 返回: "in_period" | "pre_N" | "post_N" | null
- *   N 为天数(字符串)
+ * is_near_period — 对齐 database.py
+ * 返回: "in_period" | "pre_N" | "post_N" | null  (N 为字符串)
  */
 export async function isNearPeriod(target: Date, bufferDays = 3): Promise<string | null> {
   const predictions = await predictPeriodDates(4);

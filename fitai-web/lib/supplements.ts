@@ -80,6 +80,64 @@ export async function likeRating(id: number) {
   return prisma.suppRating.update({ where: { id }, data: { likes: { increment: 1 } } });
 }
 
+// ===== 新增品牌/产品(待审核) =====
+export async function addBrandUnverified(data: {
+  nameCn: string; nameEn?: string; country?: string; tier?: string;
+  description?: string; logoEmoji?: string;
+}) {
+  return prisma.suppBrand.create({
+    data: {
+      nameCn: data.nameCn,
+      nameEn: data.nameEn ?? null,
+      country: data.country ?? null,
+      tier: data.tier ?? "用户提交",
+      description: data.description ?? null,
+      logoEmoji: data.logoEmoji ?? "🏷",
+      verified: 0,
+    },
+  });
+}
+
+export async function addProductUnverified(data: {
+  brandId: number; seriesName: string; category: string; subcategory?: string;
+  description?: string; keyFeatures: string[]; certifications: string[];
+  refPriceMin?: number; refPriceMax?: number; sizes: string[]; flavors: string[];
+  usageTiming?: string; dosage?: string; cautions?: string; submittedBy?: string;
+}) {
+  return prisma.suppProduct.create({
+    data: {
+      brandId: data.brandId,
+      seriesName: data.seriesName,
+      category: data.category,
+      subcategory: data.subcategory ?? null,
+      description: data.description ?? null,
+      keyFeatures: JSON.stringify(data.keyFeatures),
+      certifications: JSON.stringify(data.certifications),
+      refPriceMin: data.refPriceMin ?? null,
+      refPriceMax: data.refPriceMax ?? null,
+      sizes: JSON.stringify(data.sizes),
+      flavors: JSON.stringify(data.flavors),
+      usageTiming: data.usageTiming ?? null,
+      dosage: data.dosage ?? null,
+      cautions: data.cautions ?? null,
+      submittedBy: data.submittedBy ?? "匿名",
+      verified: 0,
+    },
+  });
+}
+
+export async function getPendingProducts() {
+  return prisma.suppProduct.findMany({
+    where: { verified: 0 },
+    include: { brand: true },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+export async function verifyProduct(id: number) {
+  return prisma.suppProduct.update({ where: { id }, data: { verified: 1 } });
+}
+
 // ===== 补剂服用周期 =====
 export async function addSupplementCycle(args: {
   productName: string; brand?: string; category?: string;

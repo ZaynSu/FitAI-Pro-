@@ -11,7 +11,9 @@ import {
 } from "@/lib/supplements";
 import { Tabs } from "@/components/tabs";
 import { ChatBox } from "@/components/chat-box";
-import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction } from "./actions";
+import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction, submitProductAction, verifyProductAction } from "./actions";
+import { getPendingProducts } from "@/lib/supplements";
+import { getCategories as getSuppCats } from "@/lib/supplement-data";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +51,7 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
           { value: "brand", label: "🏷 品牌库" },
           { value: "products", label: "📦 产品库" },
           { value: "rate", label: "⭐ 我要打分" },
+          { value: "submit", label: "➕ 提交新产品" },
           { value: "ai", label: "🤖 AI 营养师" },
         ]}
       >
@@ -123,6 +126,8 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
 
           rate: <RatingForm allCats={allCats} userName={profile?.name ?? "匿名用户"} />,
 
+          submit: <SubmitProductForm allBrands={allBrands} submitter={profile?.name ?? ""} />,
+
           ai: (
             <ChatBox
               module="supplement"
@@ -166,6 +171,93 @@ async function ProductList({ allCats, allBrands }: { allCats: string[]; allBrand
           <div className="text-mint-brand text-sm">→</div>
         </Link>
       ))}
+    </div>
+  );
+}
+
+async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; submitter: string }) {
+  const pending = await getPendingProducts();
+  const suppCats = getSuppCats();
+  return (
+    <div className="space-y-5">
+      <p className="text-slate-300 font-bold">没找到你在用的补剂?提交它!通过审核后将进入产品库</p>
+
+      <form action={submitProductAction} className="card space-y-4">
+        {/* 品牌选择 */}
+        <p className="text-slate-200 font-bold text-sm">1. 品牌信息</p>
+        <div className="space-y-3">
+          <details open>
+            <summary className="cursor-pointer text-cyan-brand text-sm">从已有品牌选择</summary>
+            <input type="hidden" name="brandMode" value="existing" />
+            <select className="input mt-2" name="brandId" defaultValue="">
+              <option value="">—</option>
+              {allBrands.map((b) => <option key={b.id} value={b.id}>{b.logoEmoji} {b.nameCn} ({b.nameEn})</option>)}
+            </select>
+          </details>
+          <details>
+            <summary className="cursor-pointer text-cyan-brand text-sm">新增品牌(将一并提交审核)</summary>
+            <div className="mt-3 grid md:grid-cols-2 gap-2">
+              <input className="input" name="newBrandName" placeholder="品牌中文名" />
+              <input className="input" name="newBrandNameEn" placeholder="品牌英文名" />
+              <input className="input" name="newBrandCountry" placeholder="产地国家" />
+              <input className="input" name="newBrandEmoji" placeholder="品牌图标 emoji" defaultValue="🏷" />
+              <textarea className="input md:col-span-2" name="newBrandDesc" rows={2} placeholder="品牌简介(一句话)" />
+              <p className="text-xs text-slate-500 md:col-span-2">💡 填写时把"品牌选择"切到 New 模式 — 用如下按钮强制新增模式:</p>
+              <label className="md:col-span-2 flex items-center gap-2 text-sm text-slate-300">
+                <input type="radio" name="brandMode" value="new" /> 强制使用新品牌
+              </label>
+            </div>
+          </details>
+        </div>
+
+        {/* 产品信息 */}
+        <p className="text-slate-200 font-bold text-sm mt-3">2. 产品信息</p>
+        <div className="grid md:grid-cols-2 gap-2">
+          <label><span className="label">品类</span>
+            <select className="input" name="category" defaultValue={suppCats[0]}>
+              {suppCats.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <label><span className="label">系列/产品名 *</span><input className="input" name="seriesName" placeholder="例如:金标乳清" required /></label>
+          <label><span className="label">子类型(可选)</span><input className="input" name="subcategory" placeholder="例如:浓缩乳清" /></label>
+          <label><span className="label">规格(/ 分隔)</span><input className="input" name="sizes" placeholder="2lb / 5lb" /></label>
+          <label><span className="label">最低参考价 ¥</span><input className="input" type="number" name="refPriceMin" defaultValue="0" /></label>
+          <label><span className="label">最高参考价 ¥</span><input className="input" type="number" name="refPriceMax" defaultValue="0" /></label>
+        </div>
+        <label className="block"><span className="label">口味(/ 分隔)</span><input className="input" name="flavors" placeholder="巧克力 / 香草 / 草莓" /></label>
+        <label className="block"><span className="label">产品描述</span><textarea className="input" rows={2} name="description" /></label>
+        <label className="block"><span className="label">核心卖点(每行一条)</span><textarea className="input" rows={3} name="keyFeatures" placeholder={"每勺24g蛋白\n含5.5g BCAA\nInformed-Choice认证"} /></label>
+        <label className="block"><span className="label">认证标志(/ 分隔)</span><input className="input" name="certifications" placeholder="Informed-Choice / BSCG" /></label>
+        <div className="grid md:grid-cols-2 gap-2">
+          <label><span className="label">服用时机</span><input className="input" name="usageTiming" placeholder="训练后30分钟内" /></label>
+          <label><span className="label">推荐剂量</span><input className="input" name="dosage" placeholder="每次1勺(30g)" /></label>
+        </div>
+        <label className="block"><span className="label">注意事项(可选)</span><input className="input" name="cautions" placeholder="乳糖不耐受者注意..." /></label>
+        <label className="block"><span className="label">提交人昵称</span><input className="input" name="submitter" defaultValue={submitter} /></label>
+        <button className="btn-primary w-full">📤 提交产品(等待审核)</button>
+      </form>
+
+      {/* 待审核 */}
+      {pending.length > 0 && (
+        <section className="card">
+          <p className="text-amber-300 font-bold">⚠️ 待审核产品 ({pending.length})</p>
+          <ul className="space-y-2 mt-3">
+            {pending.map((p) => (
+              <li key={p.id} className="flex items-center justify-between rounded p-2 bg-amber-300/5 border border-amber-300/20">
+                <div>
+                  <span className="font-bold text-slate-100">{p.brand.nameCn}</span>
+                  <span className="text-slate-300 ml-2">{p.seriesName}</span>
+                  <div className="text-xs text-slate-500 mt-1">{p.category} · 提交人:{p.submittedBy ?? "匿名"}</div>
+                </div>
+                <form action={verifyProductAction}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <button className="text-mint-brand text-xs">✓ 通过</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
