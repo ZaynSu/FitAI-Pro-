@@ -1,0 +1,173 @@
+// FitAI Pro Web - 数据模型
+// 设计原则：单用户 MVP（id=1），后续可扩展多用户
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户档案 -----------------------------------------------------
+model User {
+  id                Int      @id @default(autoincrement())
+  name              String
+  age               Int?
+  gender            String?  // male / female / other
+  heightCm          Float?
+  weightKg          Float?
+  goal              String?  // 肌肥大 / 减脂 / 力量 / 运动表现
+  fitnessLevel      String?  // 新手 / 进阶 / 高阶
+  healthConditions  String?  // JSON 数组
+  trainingYears     Float?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  plans             Plan[]
+  sessions          Session[]
+  prs               PR[]
+  supplements       UserSupplement[]
+  injuries          Injury[]
+  postureAssessments PostureAssessment[]
+  chatHistory       ChatMessage[]
+}
+
+// 训练计划 -----------------------------------------------------
+model Plan {
+  id        Int          @id @default(autoincrement())
+  userId    Int          @default(1)
+  name      String       // e.g. 推/拉/腿循环
+  notes     String?
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id])
+  days      PlanDay[]
+}
+
+model PlanDay {
+  id        Int        @id @default(autoincrement())
+  planId    Int
+  weekday   Int        // 0-6 周一到周日
+  label     String     // 推 / 拉 / 腿 / 休息
+  plan      Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  exercises PlanExercise[]
+}
+
+model PlanExercise {
+  id            Int     @id @default(autoincrement())
+  planDayId     Int
+  order         Int     @default(0)
+  exerciseName  String
+  targetSets    Int     @default(3)
+  targetReps    String  // "8-12" 字符串以便区间
+  targetWeight  Float?  // 建议重量(kg)
+  primaryMuscle String  // 主要肌群
+  planDay       PlanDay @relation(fields: [planDayId], references: [id], onDelete: Cascade)
+}
+
+// 实际训练 -----------------------------------------------------
+model Session {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @default(1)
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  notes       String?
+  // 训前主观状态(1-5)
+  energyLevel Int?
+  // AI 训后总结
+  aiSummary   String?
+  // 训练强度指标(由系统计算)
+  totalVolume Float?    // 容量 kg·rep
+  relIntensity Float?   // 相对强度 (主动作重量/PR)
+  user        User      @relation(fields: [userId], references: [id])
+  sets        SetRecord[]
+}
+
+model SetRecord {
+  id           Int      @id @default(autoincrement())
+  sessionId    Int
+  order        Int      @default(0)
+  exerciseName String
+  primaryMuscle String   // 主要肌群（用于强度模型）
+  weightKg     Float
+  reps         Int
+  rpe          Int?     // 6-10 (主观)
+  restSec      Int?     // 组间歇
+  isWarmup     Boolean  @default(false)
+  notes        String?
+  createdAt    DateTime @default(now())
+  session      Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+}
+
+// PR 历史 ------------------------------------------------------
+model PR {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @default(1)
+  exerciseName String
+  weightKg     Float
+  reps         Int      @default(1) // 1RM 默认
+  e1rm         Float    // 估算 1RM (Epley)
+  achievedAt   DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, exerciseName])
+}
+
+// 补剂 ---------------------------------------------------------
+model UserSupplement {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @default(1)
+  name         String
+  brand        String?
+  category     String?  // 蛋白质 / 肌酸 / BCAA / 其他
+  dose         String?  // 30g / 5g
+  timing       String?  // 训后 / 训前 / 睡前
+  startedAt    DateTime @default(now())
+  active       Boolean  @default(true)
+  // AI 分类
+  aiTag        String?  // recommend / placebo / mismatch
+  aiReason     String?
+  user         User     @relation(fields: [userId], references: [id])
+}
+
+// 伤病 ---------------------------------------------------------
+model Injury {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1)
+  bodyPart    String   // 左膝 / 右肩 / 下背 ...
+  description String
+  severity    Int      @default(2) // 1-5
+  recovered   Boolean  @default(false)
+  startedAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+// 体态评估 -----------------------------------------------------
+model PostureAssessment {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1)
+  frontUrl    String?  // 正面照（本地相对路径）
+  sideUrl     String?
+  backUrl     String?
+  detailUrl   String?
+  // AI 识别结果 JSON：[{issue,severity,evidence,advice,exercises:[...]}]
+  findings    String?
+  // AI 一段话总结
+  summary     String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+// AI 教练对话 --------------------------------------------------
+model ChatMessage {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @default(1)
+  module    String   // coach / supplement / posture / injury
+  role      String   // user / assistant / system
+  content   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, module, createdAt])
+}

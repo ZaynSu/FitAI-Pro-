@@ -1,0 +1,114 @@
+// DeepSeek API 客户端（OpenAI 兼容协议）
+// 文档: https://api-docs.deepseek.com/
+
+const BASE = process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
+const KEY = process.env.DEEPSEEK_API_KEY ?? "";
+const TEXT_MODEL = process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
+const VISION_MODEL = process.env.DEEPSEEK_VISION_MODEL ?? "deepseek-vl2";
+
+export type ChatRole = "system" | "user" | "assistant";
+export interface ChatMessage {
+  role: ChatRole;
+  content: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+}
+
+export function isConfigured() {
+  return Boolean(KEY);
+}
+
+export async function chat(opts: {
+  messages: ChatMessage[];
+  model?: string;
+  temperature?: number;
+  responseFormat?: "json_object" | "text";
+}): Promise<string> {
+  if (!KEY) throw new Error("DEEPSEEK_API_KEY 未配置");
+  const body: any = {
+    model: opts.model ?? TEXT_MODEL,
+    messages: opts.messages,
+    temperature: opts.temperature ?? 0.7,
+    stream: false,
+  };
+  if (opts.responseFormat === "json_object") body.response_format = { type: "json_object" };
+
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`DeepSeek 请求失败 ${res.status}: ${text.slice(0, 300)}`);
+  }
+  const data: any = await res.json();
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
+export async function chatStream(opts: {
+  messages: ChatMessage[];
+  model?: string;
+  temperature?: number;
+}): Promise<ReadableStream<Uint8Array>> {
+  if (!KEY) throw new Error("DEEPSEEK_API_KEY 未配置");
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
+    body: JSON.stringify({
+      model: opts.model ?? TEXT_MODEL,
+      messages: opts.messages,
+      temperature: opts.temperature ?? 0.7,
+      stream: true,
+    }),
+  });
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`DeepSeek 流式请求失败 ${res.status}: ${text.slice(0, 300)}`);
+  }
+  // 将 SSE 流转换为纯文本增量流
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) return controller.close();
+      const chunk = decoder.decode(value, { stream: true });
+      for (const line of chunk.split("\n")) {
+        const t = line.trim();
+        if (!t.startsWith("data:")) continue;
+        const payload = t.slice(5).trim();
+        if (payload === "[DONE]") return controller.close();
+        try {
+          const json = JSON.parse(payload);
+          const delta = json.choices?.[0]?.delta?.content;
+          if (delta) controller.enqueue(encoder.encode(delta));
+        } catch {
+          /* 忽略心跳/不完整片段 */
+        }
+      }
+    },
+  });
+}
+
+/** 视觉模型调用：dataUrls 是 data:image/...;base64,xxx 数组 */
+export async function visionChat(opts: {
+  systemPrompt: string;
+  userPrompt: string;
+  images: string[]; // data URLs
+}): Promise<string> {
+  if (!KEY) throw new Error("DEEPSEEK_API_KEY 未配置");
+  const content: any[] = [{ type: "text", text: opts.userPrompt }];
+  for (const url of opts.images) content.push({ type: "image_url", image_url: { url } });
+
+  return chat({
+    model: VISION_MODEL,
+    messages: [
+      { role: "system", content: opts.systemPrompt },
+      { role: "user", content },
+    ],
+    responseFormat: "json_object",
+    temperature: 0.3,
+  });
+}
+
+export { TEXT_MODEL, VISION_MODEL };
