@@ -5,15 +5,11 @@ import clsx from "clsx";
 
 const items = [
   { href: "/", label: "首页", emoji: "⚡" },
-  { href: "/profile", label: "档案", emoji: "👤" },
-  { href: "/training", label: "训练", emoji: "🏋️" },
-  { href: "/anatomy", label: "解剖图", emoji: "🧬" },
-  { href: "/posture", label: "体态评估", emoji: "🧍" },
-  { href: "/injuries", label: "伤病", emoji: "🩹" },
-  { href: "/supplements", label: "补剂", emoji: "💊" },
-  { href: "/gear", label: "装备", emoji: "🎽" },
-  { href: "/cycle", label: "周期", emoji: "🌙" },
-  { href: "/coach", label: "AI 教练", emoji: "🤖" },
+  { href: "/profile", label: "用户档案", emoji: "👤" },
+  { href: "/supplements", label: "补剂推荐", emoji: "💊" },
+  { href: "/injury", label: "伤病筛查", emoji: "🩺" },
+  { href: "/training", label: "力量训练", emoji: "🏋️" },
+  { href: "/equipment", label: "辅助工具", emoji: "🛡️" },
 ];
 
 export function Nav() {

@@ -1,5 +1,6 @@
 // FitAI Pro Web - 数据模型
-// 设计原则：单用户 MVP（id=1），后续可扩展多用户
+// 完整对齐原 Streamlit 项目 (database.py) 的 SQLite 表 + PRD 新增模块
+// 字段命名: TypeScript camelCase; @map("snake_case") 保持与原 DB 列名兼容
 
 generator client {
   provider = "prisma-client-js"
@@ -10,196 +11,380 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// 用户档案 -----------------------------------------------------
-model User {
-  id                Int      @id @default(autoincrement())
-  name              String
-  age               Int?
-  gender            String?  // male / female / other
-  heightCm          Float?
-  weightKg          Float?
-  goal              String?  // 肌肥大 / 减脂 / 力量 / 运动表现
-  fitnessLevel      String?  // 新手 / 进阶 / 高阶
-  healthConditions  String?  // JSON 数组
-  trainingYears     Float?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+// ============================================================
+// 1. 用户档案 (user_profile)
+// ============================================================
+model UserProfile {
+  id                   Int       @id @default(autoincrement())
+  name                 String
+  age                  Int?
+  gender               String?
+  height               Float?
+  weight               Float?
+  goal                 String?
+  fitnessLevel         String?   @map("fitness_level")
+  healthConditions     String?   @map("health_conditions")
+  dietaryRestrictions  String?   @map("dietary_restrictions")
+  createdAt            DateTime  @default(now()) @map("created_at")
 
-  plans             Plan[]
-  sessions          Session[]
-  prs               PR[]
-  supplements       UserSupplement[]
-  injuries          Injury[]
-  postureAssessments PostureAssessment[]
-  chatHistory       ChatMessage[]
-  cycles            CycleRecord[]
-  gear              Gear[]
+  @@map("user_profile")
 }
 
-// 训练计划 -----------------------------------------------------
-model Plan {
-  id        Int          @id @default(autoincrement())
-  userId    Int          @default(1)
-  name      String       // e.g. 推/拉/腿循环
-  notes     String?
-  createdAt DateTime     @default(now())
-  user      User         @relation(fields: [userId], references: [id])
-  days      PlanDay[]
+// ============================================================
+// 2. 进阶档案 (advanced_profile) - 体测数据
+// ============================================================
+model AdvancedProfile {
+  id              Int      @id @default(autoincrement())
+  userId          Int      @unique @default(1) @map("user_id")
+  bodyFatPct      Float?   @map("body_fat_pct")
+  muscleMass      Float?   @map("muscle_mass")
+  fatFreeMass     Float?   @map("fat_free_mass")
+  visceralFat    Int?     @map("visceral_fat")
+  boneMass        Float?   @map("bone_mass")
+  bmr             Int?
+  bodyWaterPct    Float?   @map("body_water_pct")
+  chestCm         Float?   @map("chest_cm")
+  waistCm         Float?   @map("waist_cm")
+  hipCm           Float?   @map("hip_cm")
+  leftThighCm     Float?   @map("left_thigh_cm")
+  rightThighCm    Float?   @map("right_thigh_cm")
+  leftArmCm       Float?   @map("left_arm_cm")
+  rightArmCm      Float?   @map("right_arm_cm")
+  leftCalfCm      Float?   @map("left_calf_cm")
+  rightCalfCm     Float?   @map("right_calf_cm")
+  measuredAt      String?  @map("measured_at")
+  notes           String?
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("advanced_profile")
 }
 
-model PlanDay {
-  id        Int        @id @default(autoincrement())
-  planId    Int
-  weekday   Int        // 0-6 周一到周日
-  label     String     // 推 / 拉 / 腿 / 休息
-  plan      Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
-  exercises PlanExercise[]
-}
-
-model PlanExercise {
-  id            Int     @id @default(autoincrement())
-  planDayId     Int
-  order         Int     @default(0)
-  exerciseName  String
-  targetSets    Int     @default(3)
-  targetReps    String  // "8-12" 字符串以便区间
-  targetWeight  Float?  // 建议重量(kg)
-  primaryMuscle String  // 主要肌群
-  planDay       PlanDay @relation(fields: [planDayId], references: [id], onDelete: Cascade)
-}
-
-// 实际训练 -----------------------------------------------------
-model Session {
-  id          Int       @id @default(autoincrement())
-  userId      Int       @default(1)
-  startedAt   DateTime  @default(now())
-  endedAt     DateTime?
-  notes       String?
-  // 训前主观状态(1-5)
-  energyLevel Int?
-  // AI 训后总结
-  aiSummary   String?
-  // 训练强度指标(由系统计算)
-  totalVolume Float?    // 容量 kg·rep
-  relIntensity Float?   // 相对强度 (主动作重量/PR)
-  user        User      @relation(fields: [userId], references: [id])
-  sets        SetRecord[]
-}
-
-model SetRecord {
-  id           Int      @id @default(autoincrement())
-  sessionId    Int
-  order        Int      @default(0)
-  exerciseName String
-  primaryMuscle String   // 主要肌群（用于强度模型）
-  weightKg     Float
-  reps         Int
-  rpe          Int?     // 6-10 (主观)
-  restSec      Int?     // 组间歇
-  isWarmup     Boolean  @default(false)
-  notes        String?
-  createdAt    DateTime @default(now())
-  session      Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-}
-
-// PR 历史 ------------------------------------------------------
-model PR {
-  id           Int      @id @default(autoincrement())
-  userId       Int      @default(1)
-  exerciseName String
-  weightKg     Float
-  reps         Int      @default(1) // 1RM 默认
-  e1rm         Float    // 估算 1RM (Epley)
-  achievedAt   DateTime @default(now())
-  user         User     @relation(fields: [userId], references: [id])
-
-  @@index([userId, exerciseName])
-}
-
-// 补剂 ---------------------------------------------------------
-model UserSupplement {
-  id           Int      @id @default(autoincrement())
-  userId       Int      @default(1)
-  name         String
-  brand        String?
-  category     String?  // 蛋白质 / 肌酸 / BCAA / 其他
-  dose         String?  // 30g / 5g
-  timing       String?  // 训后 / 训前 / 睡前
-  startedAt    DateTime @default(now())
-  active       Boolean  @default(true)
-  // AI 分类
-  aiTag        String?  // recommend / placebo / mismatch
-  aiReason     String?
-  user         User     @relation(fields: [userId], references: [id])
-}
-
-// 伤病 ---------------------------------------------------------
-model Injury {
-  id          Int      @id @default(autoincrement())
-  userId      Int      @default(1)
-  bodyPart    String   // 左膝 / 右肩 / 下背 ...
-  description String
-  severity    Int      @default(2) // 1-5
-  recovered   Boolean  @default(false)
-  startedAt   DateTime @default(now())
-  user        User     @relation(fields: [userId], references: [id])
-}
-
-// 体态评估 -----------------------------------------------------
-model PostureAssessment {
-  id          Int      @id @default(autoincrement())
-  userId      Int      @default(1)
-  frontUrl    String?  // 正面照（本地相对路径）
-  sideUrl     String?
-  backUrl     String?
-  detailUrl   String?
-  // AI 识别结果 JSON：[{issue,severity,evidence,advice,exercises:[...]}]
-  findings    String?
-  // AI 一段话总结
-  summary     String?
-  createdAt   DateTime @default(now())
-  user        User     @relation(fields: [userId], references: [id])
-}
-
-// 月经周期 -----------------------------------------------------
-model CycleRecord {
-  id          Int      @id @default(autoincrement())
-  userId      Int      @default(1)
-  startDate   DateTime // 经期开始日
-  endDate     DateTime? // 经期结束日(选填)
-  flow        String?  // light / medium / heavy
-  symptoms    String?  // 痛经/腰酸/情绪低落等
-  notes       String?
-  user        User     @relation(fields: [userId], references: [id])
-
-  @@index([userId, startDate])
-}
-
-// 装备 ---------------------------------------------------------
-model Gear {
-  id           Int      @id @default(autoincrement())
-  userId       Int      @default(1)
-  name         String
-  brand        String?
-  category     String   // 护腕 / 腰带 / 助力带 / 鞋 / 服饰 / 其他
-  purchasedAt  DateTime?
-  priceCny     Float?
-  rating       Int?     // 1-5
-  review       String?
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  user         User     @relation(fields: [userId], references: [id])
-}
-
-// AI 教练对话 --------------------------------------------------
-model ChatMessage {
+// ============================================================
+// 3. AI 对话历史 (chat_history) - 各模块多轮对话
+// ============================================================
+model ChatHistory {
   id        Int      @id @default(autoincrement())
-  userId    Int      @default(1)
-  module    String   // coach / supplement / posture / injury
-  role      String   // user / assistant / system
-  content   String
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id])
+  userId    Int?     @map("user_id")
+  module    String?  // injury / supplement / equipment / coach / training
+  role      String?  // user / assistant / system
+  content   String?
+  createdAt DateTime @default(now()) @map("created_at")
 
   @@index([userId, module, createdAt])
+  @@map("chat_history")
+}
+
+// ============================================================
+// 4. 补剂品牌 / 产品 / 评分 (官方库)
+// ============================================================
+model SuppBrand {
+  id          Int       @id @default(autoincrement())
+  nameCn      String    @map("name_cn")
+  nameEn      String?   @map("name_en")
+  country     String?
+  tier        String?   // S / A / B / C / 国货
+  description String?
+  logoEmoji   String?   @default("🏷") @map("logo_emoji")
+  verified    Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  products    SuppProduct[]
+  @@map("supp_brand")
+}
+
+model SuppProduct {
+  id              Int       @id @default(autoincrement())
+  brandId         Int       @map("brand_id")
+  seriesName      String    @map("series_name")
+  category        String
+  subcategory     String?
+  description     String?
+  keyFeatures     String?   @map("key_features")   // JSON
+  certifications  String?                            // JSON
+  refPriceMin     Float?    @map("ref_price_min")
+  refPriceMax     Float?    @map("ref_price_max")
+  currency        String?   @default("CNY")
+  sizes           String?                            // JSON
+  flavors         String?                            // JSON
+  scienceRating   Int       @default(3) @map("science_rating")
+  targetUsers     String?   @map("target_users")    // JSON
+  usageTiming     String?   @map("usage_timing")
+  dosage          String?
+  cautions        String?
+  verified        Int       @default(1)
+  submittedBy     String?   @map("submitted_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  brand           SuppBrand @relation(fields: [brandId], references: [id])
+  ratings         SuppRating[]
+  @@index([category])
+  @@map("supp_product")
+}
+
+model SuppRating {
+  id         Int       @id @default(autoincrement())
+  productId  Int       @map("product_id")
+  userName   String?   @map("user_name")
+  flavor     String?
+  dim1Score  Int?      @map("dim1_score")
+  dim2Score  Int?      @map("dim2_score")
+  dim3Score  Int?      @map("dim3_score")
+  dim4Score  Int?      @map("dim4_score")
+  dim5Score  Int?      @map("dim5_score")
+  overall    Float?
+  review     String?
+  likes      Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  product    SuppProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@map("supp_rating")
+}
+
+// ============================================================
+// 5. 训练计划 (workout_plan) - single / weekly
+// ============================================================
+model WorkoutPlan {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @default(1) @map("user_id")
+  planName    String    @map("plan_name")
+  description String?
+  planType    String    @default("single") @map("plan_type")   // 'single' | 'weekly'
+  daysData    String    @map("days_data")    // JSON: {single: {...}} | {0..6: {muscle_group, is_rest, exercises}}
+  source      String?   // 'AI' | 'manual' | 'template'
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  schedules   Schedule[]
+  @@map("workout_plan")
+}
+
+// ============================================================
+// 6. 日历调度 (schedule)
+// ============================================================
+model Schedule {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @default(1) @map("user_id")
+  planId        Int       @map("plan_id")
+  weekdayIndex  Int?      @map("weekday_index")     // 0=周一 6=周日
+  scheduleDate  String    @map("schedule_date")     // ISO date
+  scheduleTime  String    @map("schedule_time")     // HH:mm
+  status        String    @default("pending")       // pending / done / skipped
+  notifyStatus  String    @default("none") @map("notify_status")
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  plan          WorkoutPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  @@index([userId, scheduleDate])
+  @@map("schedule")
+}
+
+// ============================================================
+// 7. 训练会话 (workout_session) - 实际打卡执行
+// ============================================================
+model WorkoutSession {
+  id              Int       @id @default(autoincrement())
+  userId          Int       @default(1) @map("user_id")
+  planId          Int?      @map("plan_id")
+  planName        String?   @map("plan_name")
+  sessionDate     String    @map("session_date")     // YYYY-MM-DD
+  targetMuscle    String?   @map("target_muscle")
+  exercisesData   String    @map("exercises_data")   // JSON 完整动作+组数+完成状态
+  totalVolume     Float     @default(0) @map("total_volume")
+  durationMinutes Int?      @map("duration_minutes")
+  notes           String?
+  status          String    @default("in_progress")  // in_progress / finished / skipped
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, sessionDate])
+  @@map("workout_session")
+}
+
+// 兼容旧训练日志 (workout_log)
+model WorkoutLog {
+  id              Int      @id @default(autoincrement())
+  userId          Int?     @map("user_id")
+  exercise        String?
+  reps            Int?
+  durationSeconds Int?     @map("duration_seconds")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("workout_log")
+}
+
+// ============================================================
+// 8. 用户设置 key-value
+// ============================================================
+model UserSetting {
+  id           Int    @id @default(autoincrement())
+  userId       Int    @default(1) @map("user_id")
+  settingKey   String @map("setting_key")
+  settingValue String? @map("setting_value")
+
+  @@unique([userId, settingKey])
+  @@map("user_settings")
+}
+
+// ============================================================
+// 9. 经期管理
+// ============================================================
+model MenstrualCycle {
+  id             Int      @id @default(autoincrement())
+  userId         Int      @unique @default(1) @map("user_id")
+  lastStartDate  String?  @map("last_start_date")
+  cycleLength    Int      @default(28) @map("cycle_length")
+  periodLength   Int      @default(5) @map("period_length")
+  autoAvoid      Int      @default(1) @map("auto_avoid")
+  privacyPin     String?  @map("privacy_pin")
+  notes          String?
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("menstrual_cycle")
+}
+
+model MenstrualLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @default(1) @map("user_id")
+  startDate String   @map("start_date")
+  endDate   String?  @map("end_date")
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, startDate])
+  @@map("menstrual_log")
+}
+
+// ============================================================
+// 10. 辅助工具(装备)评分 + 日记
+// ============================================================
+model EquipmentRating {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @default(1) @map("user_id")
+  category     String
+  brand        String
+  productName  String   @map("product_name")
+  protection   Int      @default(0)
+  comfort      Int      @default(0)
+  value        Int      @default(0)
+  durability   Int      @default(0)
+  appearance   Int      @default(0)
+  review       String?
+  isOwned      Int      @default(0) @map("is_owned")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, category, productName])
+  @@map("equipment_rating")
+}
+
+model EquipmentJournal {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1) @map("user_id")
+  productName String   @map("product_name")
+  category    String
+  content     String
+  stars       Int      @default(5)
+  usageDays   Int      @default(0) @map("usage_days")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("equipment_journal")
+}
+
+// ============================================================
+// 11. 补剂评分 + 日记 + 周期
+// ============================================================
+model SupplementRating {
+  id             Int      @id @default(autoincrement())
+  userId         Int      @default(1) @map("user_id")
+  category       String
+  brand          String
+  productName    String   @map("product_name")
+  effectiveness  Int      @default(0)
+  taste          Int      @default(0)
+  value          Int      @default(0)
+  solubility     Int      @default(0)
+  sideEffects    Int      @default(0) @map("side_effects")
+  review         String?
+  isOwned        Int      @default(0) @map("is_owned")
+  purchaseDate   String?  @map("purchase_date")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, category, productName])
+  @@map("supplement_rating")
+}
+
+model SupplementJournal {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1) @map("user_id")
+  productName String   @map("product_name")
+  category    String
+  content     String
+  stars       Int      @default(5)
+  usageDays   Int      @default(0) @map("usage_days")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("supplement_journal")
+}
+
+model SupplementCycle {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1) @map("user_id")
+  productName String   @map("product_name")
+  brand       String?
+  category    String?
+  startDate   String   @map("start_date")
+  endDate     String?  @map("end_date")
+  dosage      String?
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("supplement_cycle")
+}
+
+// ============================================================
+// 12. 通用产品评论 (equipment / supplement 共用)
+// ============================================================
+model ProductReview {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @default(1) @map("user_id")
+  productType  String   @map("product_type")     // 'equipment' | 'supplement'
+  category     String
+  productName  String   @map("product_name")
+  brand        String?
+  reviewStars  Int      @default(0) @map("review_stars")
+  reviewText   String   @map("review_text")
+  usageDay     Int?     @map("usage_day")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("product_review")
+}
+
+// ============================================================
+// 13. PRD 新增 — PR 追踪
+// ============================================================
+model PR {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @default(1) @map("user_id")
+  exerciseName String   @map("exercise_name")
+  weightKg     Float    @map("weight_kg")
+  reps         Int      @default(1)
+  e1rm         Float
+  achievedAt   DateTime @default(now()) @map("achieved_at")
+
+  @@index([userId, exerciseName])
+  @@map("pr")
+}
+
+// ============================================================
+// 14. PRD 新增 — 体态评估
+// ============================================================
+model PostureAssessment {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @default(1) @map("user_id")
+  frontUrl    String?  @map("front_url")
+  sideUrl     String?  @map("side_url")
+  backUrl     String?  @map("back_url")
+  detailUrl   String?  @map("detail_url")
+  findings    String?  // JSON array
+  summary     String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("posture_assessment")
 }

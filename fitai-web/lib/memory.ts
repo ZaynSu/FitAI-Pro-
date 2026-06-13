@@ -1,73 +1,80 @@
 // AI 用户记忆机制 v1 — Prompt 工程
-// PRD 6.7：把用户档案 / PR / 训练历史 / 在用补剂 / 伤病 塞进 system prompt
-
+// 把档案/进阶档案/最近训练/经期状态/在用补剂等数据注入 system prompt
 import { prisma, DEFAULT_USER_ID } from "./prisma";
+import { loadProfile, loadAdvancedProfile } from "./profile";
+import { isNearPeriod } from "./period";
 
 export async function buildUserMemoryPrompt(): Promise<string> {
-  const user = await prisma.user.findUnique({ where: { id: DEFAULT_USER_ID } });
-  if (!user) return "用户档案为空——这是一位新用户。";
+  const profile = await loadProfile();
+  if (!profile) return "用户档案为空 — 这是一位新用户。";
 
-  const prs = await prisma.pR.findMany({
+  const adv = await loadAdvancedProfile();
+  const recentSessions = await prisma.workoutSession.findMany({
     where: { userId: DEFAULT_USER_ID },
-    orderBy: { e1rm: "desc" },
-    take: 8,
-  });
-  const supps = await prisma.userSupplement.findMany({
-    where: { userId: DEFAULT_USER_ID, active: true },
-  });
-  const injuries = await prisma.injury.findMany({
-    where: { userId: DEFAULT_USER_ID, recovered: false },
-  });
-  const recent = await prisma.session.findMany({
-    where: { userId: DEFAULT_USER_ID },
-    orderBy: { startedAt: "desc" },
+    orderBy: { sessionDate: "desc" },
     take: 5,
-    include: { sets: { select: { exerciseName: true, weightKg: true, reps: true } } },
+  });
+  const activeSupp = await prisma.supplementCycle.findMany({
+    where: { userId: DEFAULT_USER_ID, endDate: null },
+    take: 10,
+  });
+  const ownedEquipment = await prisma.equipmentRating.findMany({
+    where: { userId: DEFAULT_USER_ID, isOwned: 1 },
+    take: 10,
   });
 
-  const lines = [
-    "你是 FitAI 的专属 AI 教练。下面是当前用户的完整档案 —— 在回答任何问题时,基于这些信息做个性化回答 ——",
+  const lines: string[] = [
+    "你是 FitAI 的专属 AI 教练。下面是当前用户的完整档案 —— 在回答任何问题时,基于这些信息做个性化回答。",
     "你必须记住:你已经知道这些数据,无需再次询问。",
     "",
     `## 用户档案`,
-    `- 姓名: ${user.name}`,
-    `- 年龄: ${user.age ?? "?"} | 性别: ${user.gender ?? "?"}`,
-    `- 身高/体重: ${user.heightCm ?? "?"}cm / ${user.weightKg ?? "?"}kg`,
-    `- 训练目标: ${user.goal ?? "?"}`,
-    `- 训练水平: ${user.fitnessLevel ?? "?"}`,
-    `- 训练年限: ${user.trainingYears ?? "?"} 年`,
+    `- 姓名: ${profile.name}`,
+    `- 年龄: ${profile.age ?? "?"} | 性别: ${profile.gender ?? "?"}`,
+    `- 身高/体重: ${profile.height ?? "?"}cm / ${profile.weight ?? "?"}kg`,
+    `- 训练目标: ${profile.goal ?? "?"}`,
+    `- 训练水平: ${profile.fitnessLevel ?? "?"}`,
   ];
+  if (profile.healthConditions) lines.push(`- 健康/伤病备注: ${profile.healthConditions}`);
+  if (profile.dietaryRestrictions) lines.push(`- 饮食偏好: ${profile.dietaryRestrictions}`);
 
-  if (prs.length) {
-    lines.push("", "## 当前 PR (按估算 1RM 排序)");
-    for (const p of prs) lines.push(`- ${p.exerciseName}: ${p.weightKg}kg × ${p.reps} (e1RM ${p.e1rm.toFixed(1)}kg)`);
+  if (adv) {
+    lines.push("", "## 体测数据");
+    if (adv.bodyFatPct != null) lines.push(`- 体脂率: ${adv.bodyFatPct}%`);
+    if (adv.muscleMass != null) lines.push(`- 肌肉量: ${adv.muscleMass}kg`);
+    if (adv.bmr != null) lines.push(`- BMR: ${adv.bmr}kcal`);
+    if (adv.chestCm != null) lines.push(`- 围度 胸/腰/臀: ${adv.chestCm ?? "-"} / ${adv.waistCm ?? "-"} / ${adv.hipCm ?? "-"} cm`);
   }
 
-  if (supps.length) {
+  if (profile.gender === "女") {
+    try {
+      const status = await isNearPeriod(new Date());
+      if (status) lines.push("", `## 经期状态`, `- ${status}`);
+    } catch {}
+  }
+
+  if (activeSupp.length) {
     lines.push("", "## 在用补剂");
-    for (const s of supps) lines.push(`- ${s.name}${s.brand ? `(${s.brand})` : ""} - ${s.dose ?? ""} ${s.timing ?? ""}`);
-  } else {
-    lines.push("", "## 在用补剂", "- (未填写)");
+    for (const s of activeSupp) {
+      lines.push(`- ${s.productName}${s.brand ? `(${s.brand})` : ""} ${s.dosage ?? ""}`);
+    }
   }
 
-  if (injuries.length) {
-    lines.push("", "## 现存伤病 (必须避免恶化)");
-    for (const i of injuries) lines.push(`- ${i.bodyPart}: ${i.description} (严重度 ${i.severity}/5)`);
+  if (ownedEquipment.length) {
+    lines.push("", "## 已购装备");
+    for (const e of ownedEquipment) lines.push(`- ${e.productName}(${e.brand}) - ${e.category}`);
   }
 
-  if (recent.length) {
+  if (recentSessions.length) {
     lines.push("", "## 最近 5 次训练");
-    for (const s of recent) {
-      const totalSets = s.sets.length;
-      const muscles = Array.from(new Set(s.sets.map((x) => x.exerciseName))).slice(0, 4).join(", ");
-      lines.push(`- ${s.startedAt.toISOString().slice(0, 10)}: ${totalSets} 组 / 涉及 ${muscles || "无"}`);
+    for (const s of recentSessions) {
+      lines.push(`- ${s.sessionDate}: ${s.planName ?? "训练"} · ${s.targetMuscle ?? "-"} · 容量 ${Math.round(s.totalVolume)} kg·rep`);
     }
   }
 
   lines.push(
     "",
     "## 回答原则",
-    "- 直接基于上述数据给个性化建议,不要说 '请提供您的体重' 之类的话。",
+    "- 直接基于上述数据给个性化建议,不要说'请提供您的体重'之类的话。",
     "- 数据缺失时,先用合理假设给建议,再提示用户去对应页面补充。",
     "- 涉及伤病的肌群,主动提示注意事项。",
     "- 涉及补剂建议时,优先推荐用户已购买的品牌,不主动推销新品牌。"
