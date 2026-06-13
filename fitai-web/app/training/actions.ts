@@ -4,7 +4,7 @@ import {
   savePlan, savePlanFromParsed, deletePlan, updatePlan,
   addSchedule, deleteSchedule, updateScheduleStatus, updateScheduleTime, markScheduleNotified,
   startSession, updateSession, finishSession, deleteSession, getPlan,
-  setSetting, checkAdjacentMuscle,
+  setSetting, getSetting, checkAdjacentMuscle,
 } from "@/lib/plans";
 import { parseAiPlanSmart } from "@/lib/plan-parser";
 import { predictPeriodDateSet, getMenstrualCycle, isNearPeriod, addMenstrualLog, updateMenstrualLogEnd, getRecentMenstrualLogs } from "@/lib/period";
@@ -152,7 +152,7 @@ export async function batchScheduleAction(formData: FormData) {
   if (!planId || !startDate) return;
   const plan = await getPlan(planId);
   if (!plan) return;
-  const time = (await getSetting("default_workout_time", "18:00"))!;
+  const time = (await getSetting("default_workout_time", "18:00")) ?? "18:00";
   const MS_DAY = 86400000;
   const start = new Date(startDate + "T00:00:00Z").getTime();
   const end = new Date(start + (weeks * 7 - 1) * MS_DAY).toISOString().slice(0, 10);
@@ -186,13 +186,6 @@ export async function batchScheduleAction(formData: FormData) {
   revalidatePath("/");
 }
 
-// 内联导入避免循环
-async function getSetting(key: string, def: string) {
-  const r = await prisma.userSetting.findUnique({
-    where: { userId_settingKey: { userId: DEFAULT_USER_ID, settingKey: key } },
-  });
-  return r?.settingValue ?? def;
-}
 
 export async function deleteScheduleAction(formData: FormData) {
   const id = n(formData.get("id"));

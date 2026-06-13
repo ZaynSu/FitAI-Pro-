@@ -183,29 +183,31 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
       <p className="text-slate-300 font-bold">没找到你在用的补剂?提交它!通过审核后将进入产品库</p>
 
       <form action={submitProductAction} className="card space-y-4">
-        {/* 品牌选择 */}
+        {/* 品牌选择 — 单选切换 */}
         <p className="text-slate-200 font-bold text-sm">1. 品牌信息</p>
         <div className="space-y-3">
-          <details open>
-            <summary className="cursor-pointer text-cyan-brand text-sm">从已有品牌选择</summary>
-            <input type="hidden" name="brandMode" value="existing" />
-            <select className="input mt-2" name="brandId" defaultValue="">
-              <option value="">—</option>
-              {allBrands.map((b) => <option key={b.id} value={b.id}>{b.logoEmoji} {b.nameCn} ({b.nameEn})</option>)}
-            </select>
-          </details>
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              <input type="radio" name="brandMode" value="existing" defaultChecked /> 从已有品牌选择
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              <input type="radio" name="brandMode" value="new" /> 新增品牌(一并提交审核)
+            </label>
+          </div>
+
+          <select className="input" name="brandId" defaultValue="">
+            <option value="">—</option>
+            {allBrands.map((b) => <option key={b.id} value={b.id}>{b.logoEmoji} {b.nameCn} ({b.nameEn})</option>)}
+          </select>
+
           <details>
-            <summary className="cursor-pointer text-cyan-brand text-sm">新增品牌(将一并提交审核)</summary>
+            <summary className="cursor-pointer text-cyan-brand text-sm">▶ 新品牌资料(仅在选了"新增品牌"时使用)</summary>
             <div className="mt-3 grid md:grid-cols-2 gap-2">
               <input className="input" name="newBrandName" placeholder="品牌中文名" />
               <input className="input" name="newBrandNameEn" placeholder="品牌英文名" />
               <input className="input" name="newBrandCountry" placeholder="产地国家" />
               <input className="input" name="newBrandEmoji" placeholder="品牌图标 emoji" defaultValue="🏷" />
               <textarea className="input md:col-span-2" name="newBrandDesc" rows={2} placeholder="品牌简介(一句话)" />
-              <p className="text-xs text-slate-500 md:col-span-2">💡 填写时把"品牌选择"切到 New 模式 — 用如下按钮强制新增模式:</p>
-              <label className="md:col-span-2 flex items-center gap-2 text-sm text-slate-300">
-                <input type="radio" name="brandMode" value="new" /> 强制使用新品牌
-              </label>
             </div>
           </details>
         </div>

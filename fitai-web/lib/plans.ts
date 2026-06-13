@@ -154,7 +154,8 @@ export async function checkAdjacentMuscle(scheduleDate: string, muscleGroup: str
       include: { plan: true },
     });
     for (const s of list) {
-      const di = resolveDayInfoSync(s);
+      // 检查相邻同肌群冲突 — 这里不需要区分经期休息,日 is_rest 已经覆盖
+      const di = resolveDayInfoSync(s, null);
       if (di.is_rest) continue;
       if (muscleOverlap(muscleGroup, di.muscle_group)) {
         out.push({ date: chk, muscle: di.muscle_group, planName: s.plan.planName });

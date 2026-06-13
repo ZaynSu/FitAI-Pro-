@@ -64,14 +64,21 @@ export async function resolveDayInfo(schedule: {
   };
 }
 
-/** 同步版(给纯客户端组件用,已传入 plan.daysData) */
-export function resolveDayInfoSync(schedule: {
-  notes?: string | null;
-  weekdayIndex?: number | null;
-  plan: { planType: string; daysData: string };
-}): ResolvedDay {
+/**
+ * 同步版(给已传入 plan.daysData 的组件用)
+ * @param gender 当前用户性别 — 仅当为 "女" 时才识别 period_rest 标记
+ *               (对齐 database.py _resolve_day_info 的性别检查)
+ */
+export function resolveDayInfoSync(
+  schedule: {
+    notes?: string | null;
+    weekdayIndex?: number | null;
+    plan: { planType: string; daysData: string };
+  },
+  gender?: string | null
+): ResolvedDay {
   const notes = (schedule.notes ?? "").toLowerCase();
-  if (notes === "period_rest") {
+  if (notes === "period_rest" && gender === "女") {
     return { muscle_group: "经期休息", is_rest: true, is_period: true, exercises: [] };
   }
   let day: any = {};

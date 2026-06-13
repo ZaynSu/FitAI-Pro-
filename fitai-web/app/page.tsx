@@ -95,7 +95,7 @@ export default async function HomePage() {
       {periodStatus && <PeriodCard status={periodStatus} />}
 
       {/* 今日训练大卡片 */}
-      {profile && <TodayCard inProgress={inProgress} schedules={todaySchedules} weekdayName={weekdayName} />}
+      {profile && <TodayCard inProgress={inProgress} schedules={todaySchedules} weekdayName={weekdayName} gender={profile.gender} />}
 
       {/* 5 模块入口 */}
       <section>
@@ -202,7 +202,7 @@ function PeriodCard({ status }: { status: string }) {
   return null;
 }
 
-function TodayCard({ inProgress, schedules, weekdayName }: any) {
+function TodayCard({ inProgress, schedules, weekdayName, gender }: any) {
   if (inProgress) {
     let exercises: any[] = [];
     try { exercises = JSON.parse(inProgress.exercisesData); } catch {}
@@ -233,7 +233,7 @@ function TodayCard({ inProgress, schedules, weekdayName }: any) {
   if (schedules.length) {
     const pending = schedules.filter((s: any) => s.status === "pending")[0];
     if (pending) {
-      const di = resolveDayInfoSync(pending);
+      const di = resolveDayInfoSync(pending, gender);
       const isRest = di.is_rest;
       if (isRest) {
         return (
