@@ -14,13 +14,14 @@ import { Tabs } from "@/components/tabs";
 import { ChatBox } from "@/components/chat-box";
 import { rateEquipmentAction, addJournalAction, deleteJournalAction } from "./actions";
 import { toLocalIso } from "@/lib/dates";
+import { SaveForm } from "@/components/save-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function EquipmentPage({ searchParams }: { searchParams: { p?: string; c?: string } }) {
+export default async function EquipmentPage({ searchParams }: { searchParams: { p?: string; c?: string; cat?: string; tab?: string } }) {
   // 详情页路由
   if (searchParams.p && searchParams.c) {
-    return <Detail productName={searchParams.p} category={searchParams.c} />;
+    return <Detail productName={searchParams.p} category={searchParams.c} fromTab={searchParams.tab} fromCat={searchParams.cat} />;
   }
 
   const profile = await loadProfile();
@@ -130,7 +131,9 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
             </div>
           ),
 
-          cat: (
+          cat: searchParams.cat ? (
+            <CategoryDetail cat={searchParams.cat} />
+          ) : (
             <div className="space-y-3">
               <p className="text-slate-300 font-bold">📚 8 大工具分类</p>
               <p className="text-xs text-slate-500">点击任意品类查看该品类下收录的所有产品</p>
@@ -140,8 +143,8 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
                   return (
                     <Link
                       key={catName}
-                      href={`/equipment?cat=${encodeURIComponent(catName)}`}
-                      className="card hover:border-amber-400/60 transition block"
+                      href={`/equipment?tab=cat&cat=${encodeURIComponent(catName)}`}
+                      className="card hover:border-amber-400/60 transition block active:scale-[0.98]"
                     >
                       <div className="text-3xl">{info.icon}</div>
                       <div className="text-amber-400 font-bold mt-2">{catName} ({count} 个产品)</div>
@@ -151,7 +154,6 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
                   );
                 })}
               </div>
-              {searchParams.c && <BrandsInCategory catName={String((searchParams as any).cat ?? "")} />}
             </div>
           ),
 
@@ -178,8 +180,8 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
                     return (
                       <Link
                         key={r.id}
-                        href={`/equipment?p=${encodeURIComponent(r.productName)}&c=${encodeURIComponent(r.category)}`}
-                        className="card flex items-center justify-between gap-3 hover:border-amber-400/40 transition"
+                        href={`/equipment?tab=mine&p=${encodeURIComponent(r.productName)}&c=${encodeURIComponent(r.category)}`}
+                        className="card flex items-center justify-between gap-3 hover:border-amber-400/40 transition active:scale-[0.98]"
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
@@ -224,38 +226,53 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
   );
 }
 
-function BrandsInCategory({ catName }: { catName: string }) {
-  if (!catName) return null;
-  const list = getBrandsByCategory(catName);
-  if (!list.length) return null;
+function CategoryDetail({ cat }: { cat: string }) {
+  const info = EQUIPMENT_CATEGORIES[cat];
+  const list = getBrandsByCategory(cat);
   return (
-    <div className="card mt-4">
-      <div className="card-title mb-2">{catName} 下的所有产品 ({list.length})</div>
-      {list.map((p) => (
-        <ProductRow key={p.productName} p={p} />
-      ))}
+    <div className="space-y-3">
+      <Link href="/equipment?tab=cat" className="inline-flex items-center text-cyan-brand text-sm">← 返回品类列表</Link>
+      <div className="card">
+        <div className="text-4xl">{info?.icon ?? "🔧"}</div>
+        <h2 className="font-display text-2xl text-amber-400 mt-2">{cat}</h2>
+        <p className="text-slate-300 text-sm mt-2 leading-relaxed">{info?.description}</p>
+        {info?.whenToUse && <p className="text-slate-500 text-xs mt-2 italic">💡 {info.whenToUse}</p>}
+      </div>
+      <p className="text-slate-300 font-bold mt-3">📦 收录的产品 ({list.length} 个)</p>
+      {list.length === 0 ? (
+        <div className="card text-slate-400 text-sm">该品类暂无收录产品</div>
+      ) : (
+        <div className="space-y-2">
+          {list.map((p) => <ProductRow key={p.productName} p={p} fromTab="cat" fromCat={cat} />)}
+        </div>
+      )}
     </div>
   );
 }
 
-async function BrandsList() {
+function BrandsList() {
   return (
     <div className="space-y-3">
       <p className="text-slate-300 font-bold">🏷️ 品牌产品库 ({EQUIPMENT_BRANDS.length} 个产品)</p>
       <p className="text-xs text-slate-500">点击任意产品卡片进入详情页评分和写评测</p>
       <div className="space-y-2">
-        {EQUIPMENT_BRANDS.map((p) => <ProductRow key={`${p.brand}-${p.productName}`} p={p} />)}
+        {EQUIPMENT_BRANDS.map((p) => <ProductRow key={`${p.brand}-${p.productName}`} p={p} fromTab="brand" />)}
       </div>
     </div>
   );
 }
 
-function ProductRow({ p }: { p: typeof EQUIPMENT_BRANDS[number] }) {
+function ProductRow({ p, fromTab, fromCat }: { p: typeof EQUIPMENT_BRANDS[number]; fromTab?: string; fromCat?: string }) {
   const info = EQUIPMENT_CATEGORIES[p.category];
+  const params = new URLSearchParams();
+  params.set("p", p.productName);
+  params.set("c", p.category);
+  if (fromTab) params.set("tab", fromTab);
+  if (fromCat) params.set("cat", fromCat);
   return (
     <Link
-      href={`/equipment?p=${encodeURIComponent(p.productName)}&c=${encodeURIComponent(p.category)}`}
-      className="card flex items-start gap-3 hover:border-amber-400/40 transition"
+      href={`/equipment?${params.toString()}`}
+      className="card flex items-start gap-3 hover:border-amber-400/40 transition active:scale-[0.98]"
     >
       <div className="text-3xl">{info?.icon ?? "🔧"}</div>
       <div className="flex-1 min-w-0">
@@ -282,12 +299,17 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 // ============ 详情页 ============
-async function Detail({ productName, category }: { productName: string; category: string }) {
+async function Detail({ productName, category, fromTab, fromCat }: { productName: string; category: string; fromTab?: string; fromCat?: string }) {
   const product = EQUIPMENT_BRANDS.find((b) => b.productName === productName && b.category === category);
+  // 构建返回链接 — 优先返回来源 tab + 来源 cat,无来源则回品牌库
+  const backParams = new URLSearchParams();
+  backParams.set("tab", fromTab ?? "brand");
+  if (fromCat) backParams.set("cat", fromCat);
+  const backHref = `/equipment?${backParams.toString()}`;
   if (!product) {
     return (
       <div className="card">
-        产品不存在。<Link className="text-cyan-brand" href="/equipment">← 返回列表</Link>
+        产品不存在。<Link className="text-cyan-brand" href={backHref}>← 返回列表</Link>
       </div>
     );
   }
@@ -298,7 +320,7 @@ async function Detail({ productName, category }: { productName: string; category
 
   return (
     <div className="space-y-6">
-      <Link href="/equipment" className="text-cyan-brand text-sm">← 返回列表</Link>
+      <Link href={backHref} className="inline-flex items-center text-cyan-brand text-sm active:opacity-70">← 返回列表</Link>
 
       <header className="card">
         <div className="flex items-start gap-4">
@@ -328,7 +350,7 @@ async function Detail({ productName, category }: { productName: string; category
       </header>
 
       {/* 评分 */}
-      <form action={rateEquipmentAction} className="card space-y-3">
+      <SaveForm action={rateEquipmentAction} successMsg="✅ 评分已保存" className="card space-y-3">
         <input type="hidden" name="productName" value={productName} />
         <input type="hidden" name="category" value={category} />
         <input type="hidden" name="brand" value={product.brand} />
@@ -348,11 +370,11 @@ async function Detail({ productName, category }: { productName: string; category
           <input type="checkbox" name="isOwned" defaultChecked={rating?.isOwned === 1} />
           我拥有这个工具
         </label>
-        <button className="btn-primary">💾 保存评分</button>
-      </form>
+        <button className="btn-primary w-full md:w-auto">💾 保存评分</button>
+      </SaveForm>
 
       {/* 写日记 */}
-      <form action={addJournalAction} className="card space-y-3">
+      <SaveForm action={addJournalAction} successMsg="✅ 评测已添加" resetOnSuccess className="card space-y-3">
         <input type="hidden" name="productName" value={productName} />
         <input type="hidden" name="category" value={category} />
         <div className="card-title">📝 写一条评测日记</div>
@@ -371,7 +393,7 @@ async function Detail({ productName, category }: { productName: string; category
           </label>
           <button className="btn-primary self-end">➕ 添加评测</button>
         </div>
-      </form>
+      </SaveForm>
 
       {/* 日记列表 */}
       {journals.length > 0 ? (

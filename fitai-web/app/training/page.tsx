@@ -15,6 +15,7 @@ import { PlanEditor } from "@/components/plan-editor";
 import { SessionTracker } from "@/components/session-tracker";
 import { PeriodDecisionCard } from "@/components/period-decision";
 import { toLocalIso, localTodayIso } from "@/lib/dates";
+import { SaveForm } from "@/components/save-form";
 import {
   createManualPlanAction, updatePlanAction, deletePlanAction,
   setDefaultTimeAction, quickScheduleAction, batchScheduleAction,
@@ -172,7 +173,7 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
     let daysObj: any = {};
     try { daysObj = editing ? JSON.parse(editing.daysData) : {}; } catch {}
     return (
-      <form action={isNew ? createManualPlanAction : updatePlanAction} className="card space-y-4">
+      <SaveForm action={isNew ? createManualPlanAction : updatePlanAction} successMsg={isNew ? "✅ 计划已创建" : "✅ 计划已更新"} className="card space-y-4">
         {!isNew && <input type="hidden" name="id" value={editing.id} />}
         <p className="text-cyan-brand font-bold text-lg">{isNew ? "✨ 新建计划" : "✏️ 编辑计划"}</p>
         <PlanEditor
@@ -183,9 +184,9 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
         />
         <div className="grid grid-cols-2 gap-3">
           <button className="btn-primary">💾 保存</button>
-          <Link href="/training" className="btn-ghost text-center">取消</Link>
+          <Link href="/training?tab=plans" className="btn-ghost text-center">取消</Link>
         </div>
-      </form>
+      </SaveForm>
     );
   }
 
@@ -248,7 +249,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
       {/* 顶部:默认时间 + 一键安排 */}
       <div className="card">
         <div className="grid md:grid-cols-3 gap-4 items-end">
-          <form action={setDefaultTimeAction}>
+          <SaveForm action={setDefaultTimeAction} successMsg="✅ 默认时间已保存">
             <label>
               <span className="label">⏰ 默认训练时间</span>
               <select className="input" name="time" defaultValue={defaultTime}>
@@ -256,11 +257,11 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
               </select>
             </label>
             <button className="btn-ghost text-xs mt-2">保存为默认</button>
-          </form>
+          </SaveForm>
           <div className="text-slate-400 text-xs">一键安排时使用 <b className="text-cyan-brand">{defaultTime}</b> 作为训练时间</div>
           <details>
             <summary className="btn-primary cursor-pointer text-center">📅 一键安排本周/多周</summary>
-            <form action={batchScheduleAction} className="mt-3 space-y-2">
+            <SaveForm action={batchScheduleAction} successMsg="✅ 一键安排完成" className="mt-3 space-y-2">
               <label className="block">
                 <span className="label">选择周计划</span>
                 <select className="input" name="planId" required>
@@ -285,7 +286,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
               </div>
               <button className="btn-primary w-full">✅ 确认安排</button>
               <p className="text-xs text-slate-500">注意:会覆盖区间内已有的安排。{profile?.gender === "女" && "若开启「自动避开经期」,经期日将自动改为休息。"}</p>
-            </form>
+            </SaveForm>
           </details>
         </div>
       </div>
@@ -339,7 +340,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
       ))}
 
       {/* 单日安排 */}
-      <form action={quickScheduleAction} className="card grid md:grid-cols-12 gap-2 items-end">
+      <SaveForm action={quickScheduleAction} successMsg="✅ 已安排" resetOnSuccess className="card grid md:grid-cols-12 gap-2 items-end">
         <p className="md:col-span-12 text-slate-300 font-bold text-sm">📝 单日安排</p>
         <label className="md:col-span-4">
           <span className="label">选择计划</span>
@@ -355,7 +356,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
           </select>
         </label>
         <button className="btn-primary md:col-span-3">安排</button>
-      </form>
+      </SaveForm>
     </div>
   );
 }

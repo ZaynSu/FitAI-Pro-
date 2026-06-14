@@ -4,6 +4,7 @@ import { loadChat } from "@/lib/chat";
 import { ChatBox } from "@/components/chat-box";
 import { submitInjuryForm } from "./actions";
 import { Tabs } from "@/components/tabs";
+import { SaveForm } from "@/components/save-form";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function InjuryPage() {
       >
         {{
           form: (
-            <form action={submitInjuryForm} className="card space-y-4">
+            <SaveForm action={submitInjuryForm} successMsg="✅ 已提交,请去对话 Tab 让 AI 评估" className="card space-y-4">
               <div className="grid md:grid-cols-2 gap-3">
                 <SelectField label="受伤/疼痛部位" name="area" options={AREAS} />
                 <SelectField label="持续时间" name="duration" options={DURATIONS} />
@@ -52,7 +53,7 @@ export default async function InjuryPage() {
               <div className="text-xs text-slate-500 leading-relaxed bg-rose-brand/5 border-l-2 border-rose-brand/40 p-3 rounded">
                 ⚠️ 以下情况请立即就医:剧烈疼痛无法活动 · 明显肿胀变形 · 关节不稳定 · 麻木失去知觉 · 持续疼痛超过 2 周
               </div>
-            </form>
+            </SaveForm>
           ),
           chat: (
             <div className="space-y-3">

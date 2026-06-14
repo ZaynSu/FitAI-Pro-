@@ -8,6 +8,7 @@ import {
 } from "./actions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Tabs } from "@/components/tabs";
+import { SaveForm } from "@/components/save-form";
 import { localTodayIso, toLocalIso, localDateBefore } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export default async function ProfilePage() {
 
       {/* ===== 基础档案 ===== */}
       <div className="grid lg:grid-cols-5 gap-6">
-        <form action={saveProfileAction} className="lg:col-span-3 space-y-4">
+        <SaveForm action={saveProfileAction} successMsg="✅ 基础档案已保存" className="lg:col-span-3 space-y-4">
           <SectionLabel>基本信息</SectionLabel>
           <div className="grid grid-cols-2 gap-3">
             <Field label="姓名" name="name" defaultValue={existing?.name ?? ""} required />
@@ -74,7 +75,7 @@ export default async function ProfilePage() {
           <Textarea label="饮食限制/过敏" name="dietaryRestrictions" defaultValue={existing?.dietaryRestrictions ?? ""} placeholder="例如：乳糖不耐受、素食... 没有则填「无」" rows={2} />
 
           <button className="btn-primary w-full" type="submit">💾 保存基本档案</button>
-        </form>
+        </SaveForm>
 
         {/* 预览侧栏 */}
         <aside className="lg:col-span-2">
@@ -111,7 +112,7 @@ export default async function ProfilePage() {
 
           <details className="card mt-3" open={!hasAdv}>
             <summary className="cursor-pointer text-cyan-brand font-bold text-sm">📊 展开 / 填写 进阶档案</summary>
-            <form action={saveAdvancedAction} className="mt-4 space-y-4">
+            <SaveForm action={saveAdvancedAction} successMsg="✅ 进阶档案已保存" className="mt-4 space-y-4">
               <SectionLabel>体测数据 (来自体脂秤或体检报告)</SectionLabel>
               <div className="grid md:grid-cols-3 gap-3">
                 <Field label="体脂率 (%)" name="bodyFatPct" type="number" step="0.1" min={0} max={80} defaultValue={adv?.bodyFatPct ?? ""} hint="女性 21-31% / 男性 10-22%" />
@@ -157,13 +158,13 @@ export default async function ProfilePage() {
 
               <Textarea label="备注 (可选)" name="notes" defaultValue={adv?.notes ?? ""} placeholder="例如：测量条件、数据来源 (体脂秤型号 / 医院体检等)" rows={2} />
 
-              <div className="grid grid-cols-2 gap-3">
-                <button type="submit" className="btn-primary">💾 保存进阶档案</button>
-                <ConfirmButton confirmLabel="再次点击清空进阶档案" formAction={clearAdvancedAction}>
-                  🗑️ 清空进阶档案
-                </ConfirmButton>
-              </div>
-            </form>
+              <button type="submit" className="btn-primary w-full">💾 保存进阶档案</button>
+            </SaveForm>
+            <div className="mt-3">
+              <ConfirmButton action={clearAdvancedAction} confirmLabel="再次点击清空进阶档案" successMsg="🗑️ 进阶档案已清空">
+                🗑️ 清空进阶档案
+              </ConfirmButton>
+            </div>
           </details>
 
           {/* 进阶档案胶囊预览 (始终显示在 expander 下方,有数据时) */}
@@ -232,26 +233,26 @@ function CycleSettings({ cycle }: { cycle: any }) {
   const defaultLast = cycle?.lastStartDate ?? localDateBefore(14);
 
   return (
-    <form action={saveCycleAction} className="space-y-3">
-      <div className="grid md:grid-cols-2 gap-3">
-        <Field label="上次月经开始日期" name="lastStartDate" type="date" defaultValue={defaultLast} max={todayIso} required />
-        <Field label="平均周期长度 (天)" name="cycleLength" type="number" min={21} max={45} defaultValue={cycle?.cycleLength ?? 28} hint="正常范围 21-35 天，平均 28 天" />
-      </div>
-      <div className="grid md:grid-cols-2 gap-3">
-        <Field label="平均月经持续天数" name="periodLength" type="number" min={2} max={10} defaultValue={cycle?.periodLength ?? 5} hint="正常范围 3-7 天" />
-        <label className="flex items-center gap-2 text-sm text-slate-300 self-end pb-2">
-          <input type="checkbox" name="autoAvoid" defaultChecked={(cycle?.autoAvoid ?? 1) === 1} className="accent-pink-400 w-5 h-5" />
-          一键安排训练时自动避开经期
-        </label>
-      </div>
-      <Textarea label="备注" name="cycleNotes" defaultValue={cycle?.notes ?? ""} rows={2} />
-      <div className="grid grid-cols-2 gap-3">
-        <button className="btn-primary">💾 保存经期设置</button>
-        <ConfirmButton confirmLabel="再次点击清空全部经期数据" formAction={deleteCycleAction}>
-          🗑️ 清除所有经期数据
-        </ConfirmButton>
-      </div>
-    </form>
+    <div className="space-y-3">
+      <SaveForm action={saveCycleAction} successMsg="✅ 经期设置已保存" className="space-y-3">
+        <div className="grid md:grid-cols-2 gap-3">
+          <Field label="上次月经开始日期" name="lastStartDate" type="date" defaultValue={defaultLast} max={todayIso} required />
+          <Field label="平均周期长度 (天)" name="cycleLength" type="number" min={21} max={45} defaultValue={cycle?.cycleLength ?? 28} hint="正常范围 21-35 天，平均 28 天" />
+        </div>
+        <div className="grid md:grid-cols-2 gap-3">
+          <Field label="平均月经持续天数" name="periodLength" type="number" min={2} max={10} defaultValue={cycle?.periodLength ?? 5} hint="正常范围 3-7 天" />
+          <label className="flex items-center gap-2 text-sm text-slate-300 self-end pb-2">
+            <input type="checkbox" name="autoAvoid" defaultChecked={(cycle?.autoAvoid ?? 1) === 1} className="accent-pink-400 w-5 h-5" />
+            一键安排训练时自动避开经期
+          </label>
+        </div>
+        <Textarea label="备注" name="cycleNotes" defaultValue={cycle?.notes ?? ""} rows={2} />
+        <button className="btn-primary w-full">💾 保存经期设置</button>
+      </SaveForm>
+      <ConfirmButton action={deleteCycleAction} confirmLabel="再次点击清空全部经期数据" successMsg="🗑️ 经期数据已清空">
+        🗑️ 清除所有经期数据
+      </ConfirmButton>
+    </div>
   );
 }
 
@@ -262,14 +263,14 @@ function CycleLogs({ logs }: { logs: any[] }) {
     <div className="space-y-3">
       <p className="text-slate-300 text-sm">📝 实际经期记录会让预测更准确。每次经期开始/结束时记录一下。</p>
 
-      <form action={addCycleLogAction} className="card grid md:grid-cols-3 gap-2 items-end">
+      <SaveForm action={addCycleLogAction} successMsg="✅ 经期已记录" resetOnSuccess className="card grid md:grid-cols-3 gap-2 items-end">
         <Field label="本次开始日期" name="logStartDate" type="date" defaultValue={todayIso} required />
         <Field label="本次结束日期 (如已结束)" name="logEndDate" type="date" defaultValue={todayIso} />
         <button className="btn-primary">➕ 记录这次经期</button>
         <div className="md:col-span-3">
           <Field label="备注 (可选)" name="logNotes" placeholder="如：量较多、伴随痛经..." />
         </div>
-      </form>
+      </SaveForm>
 
       <hr className="border-ink-600" />
 

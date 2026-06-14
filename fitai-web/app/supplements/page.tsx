@@ -15,12 +15,13 @@ import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction,
 import { getPendingProducts } from "@/lib/supplements";
 import { getCategories as getSuppCats } from "@/lib/supplement-data";
 import { localTodayIso, toLocalIso } from "@/lib/dates";
+import { SaveForm } from "@/components/save-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function SupplementsPage({ searchParams }: { searchParams: { p?: string; b?: string } }) {
-  if (searchParams.p) return <ProductDetail id={Number(searchParams.p)} />;
-  if (searchParams.b) return <BrandDetail id={Number(searchParams.b)} />;
+export default async function SupplementsPage({ searchParams }: { searchParams: { p?: string; b?: string; tab?: string } }) {
+  if (searchParams.p) return <ProductDetail id={Number(searchParams.p)} fromTab={searchParams.tab} fromBrand={searchParams.b} />;
+  if (searchParams.b) return <BrandDetail id={Number(searchParams.b)} fromTab={searchParams.tab} />;
 
   const profile = await loadProfile();
   const allBrands = await getAllBrands();
@@ -110,8 +111,8 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
               {allBrands.map((b) => (
                 <Link
                   key={b.id}
-                  href={`/supplements?b=${b.id}`}
-                  className="card hover:border-mint-brand/60 transition block"
+                  href={`/supplements?tab=brand&b=${b.id}`}
+                  className="card hover:border-mint-brand/60 transition block active:scale-[0.98]"
                 >
                   <div className="text-3xl">{b.logoEmoji}</div>
                   <div className="text-mint-brand font-bold mt-1">{b.nameCn}</div>
@@ -157,8 +158,8 @@ async function ProductList({ allCats, allBrands }: { allCats: string[]; allBrand
       {products.map((p) => (
         <Link
           key={p.id}
-          href={`/supplements?p=${p.id}`}
-          className="card flex items-start gap-3 hover:border-mint-brand/40 transition"
+          href={`/supplements?tab=products&p=${p.id}`}
+          className="card flex items-start gap-3 hover:border-mint-brand/40 transition active:scale-[0.98]"
         >
           <div className="text-3xl">{getCategoryInfo(p.category).emoji}</div>
           <div className="flex-1 min-w-0">
@@ -183,7 +184,7 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
     <div className="space-y-5">
       <p className="text-slate-300 font-bold">没找到你在用的补剂?提交它!通过审核后将进入产品库</p>
 
-      <form action={submitProductAction} className="card space-y-4">
+      <SaveForm action={submitProductAction} successMsg="✅ 产品已提交,等待审核" resetOnSuccess className="card space-y-4">
         {/* 品牌选择 — 单选切换 */}
         <p className="text-slate-200 font-bold text-sm">1. 品牌信息</p>
         <div className="space-y-3">
@@ -238,7 +239,7 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
         <label className="block"><span className="label">注意事项(可选)</span><input className="input" name="cautions" placeholder="乳糖不耐受者注意..." /></label>
         <label className="block"><span className="label">提交人昵称</span><input className="input" name="submitter" defaultValue={submitter} /></label>
         <button className="btn-primary w-full">📤 提交产品(等待审核)</button>
-      </form>
+      </SaveForm>
 
       {/* 待审核 */}
       {pending.length > 0 && (
@@ -268,7 +269,7 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
 async function RatingForm({ allCats, userName }: { allCats: string[]; userName: string }) {
   const products = await getProductsByCategory(allCats[0]);
   return (
-    <form action={submitRatingAction} className="card space-y-4">
+    <SaveForm action={submitRatingAction} successMsg="🎉 评价已提交,感谢分享" resetOnSuccess className="card space-y-4">
       <p className="text-slate-300 font-bold">分享你的真实使用体验,帮助其他用户</p>
       <label className="block">
         <span className="label">1. 选择品类</span>
@@ -304,14 +305,15 @@ async function RatingForm({ allCats, userName }: { allCats: string[]; userName: 
         <input className="input" name="userName" defaultValue={userName} />
       </label>
       <button className="btn-primary w-full">✅ 提交评价</button>
-    </form>
+    </SaveForm>
   );
 }
 
 // ============ 品牌详情 ============
-async function BrandDetail({ id }: { id: number }) {
+async function BrandDetail({ id, fromTab }: { id: number; fromTab?: string }) {
   const brand = await getBrand(id);
-  if (!brand) return <div className="card">品牌未找到。<Link className="text-cyan-brand" href="/supplements">← 返回</Link></div>;
+  const backHref = `/supplements?tab=${fromTab ?? "brand"}`;
+  if (!brand) return <div className="card">品牌未找到。<Link className="text-cyan-brand" href={backHref}>← 返回</Link></div>;
   const products = await getProductsByBrand(id);
   const byCategory: Record<string, typeof products> = {};
   for (const p of products) {
@@ -321,7 +323,7 @@ async function BrandDetail({ id }: { id: number }) {
 
   return (
     <div className="space-y-4">
-      <Link href="/supplements" className="text-cyan-brand text-sm">← 返回品牌列表</Link>
+      <Link href={backHref} className="inline-flex items-center text-cyan-brand text-sm active:opacity-70">← 返回品牌列表</Link>
       <header className="card flex items-start gap-4">
         <div className="text-7xl">{brand.logoEmoji}</div>
         <div className="flex-1">
@@ -342,7 +344,7 @@ async function BrandDetail({ id }: { id: number }) {
           <ul className="space-y-1">
             {ps.map((p) => (
               <li key={p.id}>
-                <Link href={`/supplements?p=${p.id}`} className="flex justify-between items-center px-2 py-2 rounded hover:bg-ink-900/60">
+                <Link href={`/supplements?tab=${fromTab ?? "brand"}&b=${id}&p=${p.id}`} className="flex justify-between items-center px-2 py-2 rounded hover:bg-ink-900/60 active:bg-ink-900/80">
                   <div>
                     <span className="text-slate-100">{p.seriesName}</span>
                     {p.verified === 0 && <span className="pill border border-amber-300/30 text-amber-300 text-xs ml-2">⚠ 待审核</span>}
@@ -360,9 +362,13 @@ async function BrandDetail({ id }: { id: number }) {
 }
 
 // ============ 产品详情 ============
-async function ProductDetail({ id }: { id: number }) {
+async function ProductDetail({ id, fromTab, fromBrand }: { id: number; fromTab?: string; fromBrand?: string }) {
   const p = await getProduct(id);
-  if (!p) return <div className="card">产品不存在。<Link className="text-cyan-brand" href="/supplements">← 返回</Link></div>;
+  const backParams = new URLSearchParams();
+  backParams.set("tab", fromTab ?? "products");
+  if (fromBrand) backParams.set("b", fromBrand);
+  const backHref = `/supplements?${backParams.toString()}`;
+  if (!p) return <div className="card">产品不存在。<Link className="text-cyan-brand" href={backHref}>← 返回</Link></div>;
   const catInfo = getCategoryInfo(p.category);
   const dims = getDimensions(p.category);
   const summary = await getProductScoreSummary(id);
@@ -385,7 +391,7 @@ async function ProductDetail({ id }: { id: number }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/supplements" className="text-cyan-brand text-sm">← 返回列表</Link>
+      <Link href={backHref} className="inline-flex items-center text-cyan-brand text-sm active:opacity-70">← 返回列表</Link>
 
       {/* 顶部 */}
       <header className="card flex items-start gap-4">
@@ -465,19 +471,19 @@ async function ProductDetail({ id }: { id: number }) {
               <span className="text-slate-300 text-sm ml-2">· 已服用 <b className="text-mint-brand">第 {daysSoFar} 天</b></span>
               <div className="text-xs text-slate-400 mt-1">开始日期:{activeCycle.startDate} · 剂量:{activeCycle.dosage ?? "—"}</div>
             </div>
-            <form action={endCycleAction} className="flex gap-2 items-end">
+            <SaveForm action={endCycleAction} successMsg="✅ 周期已结束" className="flex gap-2 items-end">
               <input type="hidden" name="id" value={activeCycle.id} />
               <label className="flex-1">
                 <span className="label">结束备注(可选)</span>
                 <input className="input" name="endNote" placeholder="例如:用完了一罐" />
               </label>
               <button className="btn-ghost text-rose-brand/80">🔚 结束本周期</button>
-            </form>
+            </SaveForm>
           </>
         ) : (
           <details>
             <summary className="cursor-pointer text-cyan-brand text-sm">➕ 开始一个新的服用周期</summary>
-            <form action={startCycleAction} className="mt-3 grid md:grid-cols-3 gap-2 items-end">
+            <SaveForm action={startCycleAction} successMsg="✅ 已开始新周期" className="mt-3 grid md:grid-cols-3 gap-2 items-end">
               <input type="hidden" name="productName" value={p.seriesName} />
               <input type="hidden" name="brand" value={p.brand.nameCn} />
               <input type="hidden" name="category" value={p.category} />
@@ -485,7 +491,7 @@ async function ProductDetail({ id }: { id: number }) {
               <label><span className="label">剂量备注</span><input className="input" name="dosage" placeholder="每天1勺 30g" /></label>
               <label><span className="label">备注(可选)</span><input className="input" name="notes" placeholder="训练后服用" /></label>
               <button className="btn-primary md:col-span-3">✅ 开始服用周期</button>
-            </form>
+            </SaveForm>
           </details>
         )}
         {pastCycles.length > 0 && (

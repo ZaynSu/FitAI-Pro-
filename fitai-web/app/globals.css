@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes fadeIn {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
 @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap');
 
 :root {
@@ -16,7 +21,7 @@ html, body {
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-ink-600/60 bg-ink-700/60 backdrop-blur p-5;
+    @apply rounded-2xl border border-ink-600/60 bg-ink-700/60 backdrop-blur p-4 sm:p-5;
   }
   .card-title {
     @apply text-xs tracking-[0.2em] text-slate-400 uppercase;
@@ -25,16 +30,16 @@ html, body {
     @apply font-display tracking-wide;
   }
   .btn {
-    @apply inline-flex items-center gap-2 px-4 py-2 rounded-xl border transition;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border transition active:scale-[0.97] min-h-[44px];
   }
   .btn-primary {
-    @apply btn bg-cyan-brand/15 border-cyan-brand/40 text-cyan-brand hover:bg-cyan-brand/25 hover:shadow-glow;
+    @apply btn bg-cyan-brand/15 border-cyan-brand/40 text-cyan-brand hover:bg-cyan-brand/25 hover:shadow-glow font-semibold;
   }
   .btn-ghost {
     @apply btn bg-ink-700/60 border-ink-600 text-slate-200 hover:border-ink-600/100;
   }
   .input {
-    @apply w-full px-3 py-2 rounded-lg bg-ink-900/60 border border-ink-600 focus:border-cyan-brand/60 outline-none;
+    @apply w-full px-3 py-2.5 rounded-lg bg-ink-900/60 border border-ink-600 focus:border-cyan-brand/60 outline-none min-h-[44px] text-base;
   }
   .label {
     @apply text-xs text-slate-400 mb-1 block;
