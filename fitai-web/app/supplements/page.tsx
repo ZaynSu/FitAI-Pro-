@@ -14,6 +14,7 @@ import { ChatBox } from "@/components/chat-box";
 import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction, submitProductAction, verifyProductAction } from "./actions";
 import { getPendingProducts } from "@/lib/supplements";
 import { getCategories as getSuppCats } from "@/lib/supplement-data";
+import { localTodayIso, toLocalIso } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -480,7 +481,7 @@ async function ProductDetail({ id }: { id: number }) {
               <input type="hidden" name="productName" value={p.seriesName} />
               <input type="hidden" name="brand" value={p.brand.nameCn} />
               <input type="hidden" name="category" value={p.category} />
-              <label><span className="label">开始日期</span><input className="input" type="date" name="startDate" defaultValue={new Date().toISOString().slice(0, 10)} required /></label>
+              <label><span className="label">开始日期</span><input className="input" type="date" name="startDate" defaultValue={localTodayIso()} required /></label>
               <label><span className="label">剂量备注</span><input className="input" name="dosage" placeholder="每天1勺 30g" /></label>
               <label><span className="label">备注(可选)</span><input className="input" name="notes" placeholder="训练后服用" /></label>
               <button className="btn-primary md:col-span-3">✅ 开始服用周期</button>
@@ -525,7 +526,7 @@ async function ProductDetail({ id }: { id: number }) {
                       <span className="text-amber-400 mx-2">{"★".repeat(full)}{"☆".repeat(5 - full)}</span>
                       <span className="text-xs text-slate-500">{r.overall?.toFixed(1)}{r.flavor ? ` · ${r.flavor}` : ""}</span>
                     </div>
-                    <span className="text-xs text-slate-500">{r.createdAt.toISOString().slice(0, 16).replace("T", " ")}</span>
+                    <span className="text-xs text-slate-500">{toLocalIso(r.createdAt)} {String(r.createdAt.getHours()).padStart(2, "0")}:{String(r.createdAt.getMinutes()).padStart(2, "0")}</span>
                   </div>
                   <div className="text-slate-200 text-sm mt-2">{r.review}</div>
                   <form action={likeRatingAction} className="text-right">

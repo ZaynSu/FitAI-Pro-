@@ -5,6 +5,7 @@ import { loadProfile } from "@/lib/profile";
 import { listSessions, getTodaySession, getSchedulesByDate, resolveDayInfoSync } from "@/lib/sessions";
 import { isNearPeriod } from "@/lib/period";
 import { isConfigured as aiConfigured } from "@/lib/deepseek";
+import { toLocalIso } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export default async function HomePage() {
   const profile = await loadProfile();
   const aiOk = aiConfigured();
   const today = new Date();
-  const todayIso = today.toISOString().slice(0, 10);
+  const todayIso = toLocalIso(today);
   const weekdayIdx = (today.getDay() + 6) % 7; // JS 0=Sun → 周一=0
   const weekdayName = WEEKDAY_NAMES[weekdayIdx];
 
@@ -33,7 +34,7 @@ export default async function HomePage() {
   const totalVolume = sessions.reduce((acc, s) => acc + (s.totalVolume ?? 0), 0);
   const weekStartDate = new Date(today);
   weekStartDate.setDate(today.getDate() - weekdayIdx);
-  const weekStartIso = weekStartDate.toISOString().slice(0, 10);
+  const weekStartIso = toLocalIso(weekStartDate);
   const weekCount = sessions.filter((s) => (s.sessionDate ?? "") >= weekStartIso).length;
 
   const inProgress = profile ? await getTodaySession() : null;

@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { periodDecisionAction } from "@/app/training/actions";
+import { localTodayIso } from "@/lib/dates";
 
 /** 经期决策卡 — 仅女性用户、今日有训练时显示 */
 export function PeriodDecisionCard({ status }: { status: string }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const storageKey = `period_dismissed_${today}`;
   const [dismissed, setDismissed] = useState<boolean | null>(null); // null = 未初始化(避免 SSR 闪烁)
 

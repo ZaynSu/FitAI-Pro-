@@ -11,6 +11,7 @@ import { predictPeriodDateSet, getMenstrualCycle, isNearPeriod, addMenstrualLog,
 import { loadProfile } from "@/lib/profile";
 import { getSchedulesInRange } from "@/lib/plans";
 import { prisma, DEFAULT_USER_ID } from "@/lib/prisma";
+import { localTodayIso, toLocalIso, localDateBefore, localTimeHM } from "@/lib/dates";
 
 function s(v: FormDataEntryValue | null): string {
   return v === null ? "" : String(v);
@@ -128,16 +129,18 @@ export async function quickScheduleAction(formData: FormData) {
   const scheduleDate = s(formData.get("scheduleDate"));
   const scheduleTime = s(formData.get("scheduleTime")) || "18:00";
   if (!planId || !scheduleDate) return;
-  const d = new Date(scheduleDate + "T00:00:00Z");
-  const weekdayIndex = (d.getUTCDay() + 6) % 7;
-  // 经期休息标记(仅女性+auto_avoid)
+  // 用本地时间解析,避免 UTC 跨天偏差导致 weekday 错位
+  const [yy, mm, dd] = scheduleDate.split("-").map(Number);
+  const d = new Date(yy, mm - 1, dd);
+  const weekdayIndex = (d.getDay() + 6) % 7;
+  // 经期休息标记(仅女性+auto_avoid),用全经期日期集判定(不只是 in_period 那一天)
   let notes: string | undefined;
   const profile = await loadProfile();
   if (profile?.gender === "女") {
     const cycle = await getMenstrualCycle();
     if (cycle?.autoAvoid === 1) {
-      const status = await isNearPeriod(d);
-      if (status === "in_period") notes = "period_rest";
+      const set = await predictPeriodDateSet(12);
+      if (set.has(scheduleDate)) notes = "period_rest";
     }
   }
   await addSchedule({ planId, scheduleDate, scheduleTime, weekdayIndex, notes });
@@ -155,7 +158,7 @@ export async function batchScheduleAction(formData: FormData) {
   const time = (await getSetting("default_workout_time", "18:00")) ?? "18:00";
   const MS_DAY = 86400000;
   const start = new Date(startDate + "T00:00:00Z").getTime();
-  const end = new Date(start + (weeks * 7 - 1) * MS_DAY).toISOString().slice(0, 10);
+  const end = toLocalIso(new Date(start + (weeks * 7 - 1) * MS_DAY));
   // 删除区间内旧安排
   const existing = await getSchedulesInRange(startDate, end);
   for (const sch of existing) await deleteSchedule(sch.id);
@@ -170,7 +173,7 @@ export async function batchScheduleAction(formData: FormData) {
   }
   for (let w = 0; w < weeks; w++) {
     for (let d = 0; d < 7; d++) {
-      const date = new Date(start + (w * 7 + d) * MS_DAY).toISOString().slice(0, 10);
+      const date = toLocalIso(new Date(start + (w * 7 + d) * MS_DAY));
       const widx = d;
       const isPeriod = periodSet.has(date);
       await addSchedule({
@@ -221,7 +224,7 @@ export async function delayScheduleAction(formData: FormData) {
 // ===== 经期决策 (训练页顶部弹窗) =====
 export async function periodDecisionAction(formData: FormData) {
   const decision = s(formData.get("decision")); // rest / continue / started / ended
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const todaySchs = await prisma.schedule.findMany({
     where: { userId: DEFAULT_USER_ID, scheduleDate: today, status: "pending" },
   });
@@ -237,7 +240,7 @@ export async function periodDecisionAction(formData: FormData) {
     const daysAgo = n(formData.get("days"), 0);
     const logs = await getRecentMenstrualLogs(1);
     if (logs[0] && !logs[0].endDate) {
-      const endDate = new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+      const endDate = localDateBefore(daysAgo);
       await updateMenstrualLogEnd(logs[0].id, endDate);
     }
   }
@@ -297,8 +300,8 @@ export async function startFromPlanAction(formData: FormData) {
   // 创建临时安排 + 启动
   const sch = await addSchedule({
     planId,
-    scheduleDate: today.toISOString().slice(0, 10),
-    scheduleTime: today.toTimeString().slice(0, 5),
+    scheduleDate: toLocalIso(today),
+    scheduleTime: localTimeHM(),
     weekdayIndex: weekdayIdx,
   });
   const exercises = day.exercises.map((ex: any) => ({

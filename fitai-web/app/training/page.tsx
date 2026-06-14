@@ -14,6 +14,7 @@ import { AiPlanSaver } from "@/components/ai-plan-saver";
 import { PlanEditor } from "@/components/plan-editor";
 import { SessionTracker } from "@/components/session-tracker";
 import { PeriodDecisionCard } from "@/components/period-decision";
+import { toLocalIso, localTodayIso } from "@/lib/dates";
 import {
   createManualPlanAction, updatePlanAction, deletePlanAction,
   setDefaultTimeAction, quickScheduleAction, batchScheduleAction,
@@ -41,14 +42,14 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
   const defaultTime = (await getSetting("default_workout_time", "18:00"))!;
 
   const today = new Date();
-  const todayIso = today.toISOString().slice(0, 10);
+  const todayIso = toLocalIso(today);
   const weekdayIdx = (today.getDay() + 6) % 7;
   const weekStart = new Date(today);
   weekStart.setDate(today.getDate() - weekdayIdx);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekStart.getDate() + 6);
-  const weekStartIso = weekStart.toISOString().slice(0, 10);
-  const weekEndIso = weekEnd.toISOString().slice(0, 10);
+  const weekStartIso = toLocalIso(weekStart);
+  const weekEndIso = toLocalIso(weekEnd);
   const weekSchedules = await getSchedulesInRange(weekStartIso, weekEndIso);
   const todaySchedules = await getSchedulesByDate(todayIso);
   const dueSchedules = await getDueSchedules();
@@ -212,7 +213,7 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
               <div>
                 <div className="font-display text-xl text-cyan-brand">{p.planName}</div>
                 <div className="text-xs text-slate-500 mt-1">
-                  {p.source === "AI" ? "🤖 AI" : "✏️ 手动"} · {typeDesc} · 创建于 {p.createdAt.toISOString().slice(0, 10)}
+                  {p.source === "AI" ? "🤖 AI" : "✏️ 手动"} · {typeDesc} · 创建于 {toLocalIso(p.createdAt)}
                 </div>
               </div>
               <div className="flex gap-2">
@@ -238,7 +239,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart);
     d.setDate(weekStart.getDate() + i);
-    const iso = d.toISOString().slice(0, 10);
+    const iso = toLocalIso(d);
     return { iso, label: WEEKDAY_NAMES[i], day: d, schedules: schedules.filter((s: any) => s.scheduleDate === iso) };
   });
   const weeklyPlans = plans.filter((p: any) => p.planType === "weekly");
@@ -270,7 +271,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
               <div className="grid grid-cols-2 gap-2">
                 <label>
                   <span className="label">起始日期</span>
-                  <input className="input" type="date" name="startDate" defaultValue={weekStart.toISOString().slice(0, 10)} required />
+                  <input className="input" type="date" name="startDate" defaultValue={toLocalIso(weekStart)} required />
                 </label>
                 <label>
                   <span className="label">重复</span>
@@ -292,8 +293,8 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
       {/* 周列表 */}
       {days.map((d) => (
         <div key={d.iso} className="card">
-          <p className={`font-bold text-base ${d.iso === new Date().toISOString().slice(0, 10) ? "text-cyan-brand" : "text-slate-300"}`}>
-            {d.label} · {d.day.toISOString().slice(5, 10)}{d.iso === new Date().toISOString().slice(0, 10) ? " · 今天" : ""}
+          <p className={`font-bold text-base ${d.iso === localTodayIso() ? "text-cyan-brand" : "text-slate-300"}`}>
+            {d.label} · {toLocalIso(d.day).slice(5)}{d.iso === localTodayIso() ? " · 今天" : ""}
           </p>
           {d.schedules.length === 0 ? (
             <div className="text-slate-500 text-xs mt-1">未安排</div>

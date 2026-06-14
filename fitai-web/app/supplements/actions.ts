@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { addRating, likeRating, addSupplementCycle, endSupplementCycle, addBrandUnverified, addProductUnverified, verifyProduct } from "@/lib/supplements";
+import { localTodayIso } from "@/lib/dates";
 
 function num(v: FormDataEntryValue | null, def = 0): number {
   if (v === null || v === "") return def;
@@ -55,7 +56,7 @@ export async function startCycleAction(formData: FormData) {
 export async function endCycleAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
-  await endSupplementCycle(id, new Date().toISOString().slice(0, 10), s(formData.get("endNote")) || undefined);
+  await endSupplementCycle(id, localTodayIso(), s(formData.get("endNote")) || undefined);
   revalidatePath("/supplements");
 }
 

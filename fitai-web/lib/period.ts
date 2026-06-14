@@ -3,10 +3,12 @@
 
 import { prisma, DEFAULT_USER_ID } from "./prisma";
 
+import { toLocalIso } from "./dates";
+
 const MS_DAY = 86400000;
 
 function isoDate(d: Date) {
-  return d.toISOString().slice(0, 10);
+  return toLocalIso(d);
 }
 function parseIsoDate(s: string): Date {
   return new Date(s + "T00:00:00Z");
@@ -49,6 +51,15 @@ export async function deleteMenstrualCycle() {
 }
 
 export async function addMenstrualLog(startDate: string, endDate?: string, notes?: string) {
+  // 对齐 database.py add_menstrual_log: 同步更新 menstrual_cycle.last_start_date,
+  // 让预测自动跟着实际经期校准
+  const cur = await prisma.menstrualCycle.findUnique({ where: { userId: DEFAULT_USER_ID } });
+  if (cur) {
+    await prisma.menstrualCycle.update({
+      where: { userId: DEFAULT_USER_ID },
+      data: { lastStartDate: startDate },
+    });
+  }
   return prisma.menstrualLog.create({
     data: {
       userId: DEFAULT_USER_ID,

@@ -1,6 +1,7 @@
 // 训练计划/日程/会话 DB 操作 — 对齐 database.py
 import { prisma, DEFAULT_USER_ID } from "./prisma";
 import { resolveDayInfoSync } from "./sessions";
+import { localTodayIso, toLocalIso } from "./dates";
 import type { ParsedPlan } from "./plan-parser";
 
 // ===== 计划 =====
@@ -90,7 +91,7 @@ export async function getSchedulesInRange(startDate: string, endDate: string) {
 export async function deleteSchedule(id: number) {
   // 同步删掉当天 in_progress session
   const sch = await prisma.schedule.findUnique({ where: { id } });
-  if (sch && sch.scheduleDate === new Date().toISOString().slice(0, 10)) {
+  if (sch && sch.scheduleDate === localTodayIso()) {
     await prisma.workoutSession.deleteMany({
       where: { userId: DEFAULT_USER_ID, sessionDate: sch.scheduleDate, status: "in_progress" },
     });
@@ -112,7 +113,7 @@ export async function markScheduleNotified(id: number) {
 
 /** get_due_schedules — 今天到时间但还没通知的待训练 */
 export async function getDueSchedules() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTodayIso();
   const now = new Date().toTimeString().slice(0, 5);
   return prisma.schedule.findMany({
     where: {
@@ -145,8 +146,8 @@ export async function checkAdjacentMuscle(scheduleDate: string, muscleGroup: str
   if (!muscleGroup || ["休息", "未指定", ""].includes(muscleGroup)) return [];
   const MS_DAY = 86400000;
   const d = new Date(scheduleDate + "T00:00:00Z").getTime();
-  const prev = new Date(d - MS_DAY).toISOString().slice(0, 10);
-  const next = new Date(d + MS_DAY).toISOString().slice(0, 10);
+  const prev = toLocalIso(new Date(d - MS_DAY));
+  const next = toLocalIso(new Date(d + MS_DAY));
   const out: Array<{ date: string; muscle: string; planName: string }> = [];
   for (const chk of [prev, next]) {
     const list = await prisma.schedule.findMany({
@@ -174,7 +175,7 @@ export async function startSession(args: {
       userId: DEFAULT_USER_ID,
       planId: args.planId ?? null,
       planName: args.planName ?? null,
-      sessionDate: new Date().toISOString().slice(0, 10),
+      sessionDate: localTodayIso(),
       targetMuscle: args.targetMuscle ?? null,
       exercisesData: JSON.stringify(args.exercises),
       totalVolume: 0,

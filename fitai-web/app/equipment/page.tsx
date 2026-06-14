@@ -13,6 +13,7 @@ import { getEquipmentRating, getAllEquipmentRatings, getEquipmentJournals } from
 import { Tabs } from "@/components/tabs";
 import { ChatBox } from "@/components/chat-box";
 import { rateEquipmentAction, addJournalAction, deleteJournalAction } from "./actions";
+import { toLocalIso } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -382,7 +383,7 @@ async function Detail({ productName, category }: { productName: string; category
                 <div className="flex items-center justify-between">
                   <span className="text-amber-400 text-sm">{"★".repeat(j.stars)}</span>
                   <span className="text-xs text-slate-500">
-                    {j.usageDays ? `使用 ${j.usageDays} 天 · ` : ""}{j.createdAt.toISOString().slice(0, 10)}
+                    {j.usageDays ? `使用 ${j.usageDays} 天 · ` : ""}{toLocalIso(j.createdAt)}
                   </span>
                 </div>
                 <div className="text-slate-200 text-sm mt-2 whitespace-pre-wrap">{j.content}</div>
