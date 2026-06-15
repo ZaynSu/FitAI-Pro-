@@ -5,7 +5,7 @@ import { writeFile, mkdir } from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
 import { revalidatePath } from "next/cache";
-import { visionChat, isConfigured } from "@/lib/deepseek";
+import { visionChat, isVisionConfigured } from "@/lib/deepseek";
 import { POSTURE_SYSTEM_PROMPT, parsePostureResult, MOCK_RESULT } from "@/lib/posture";
 
 const UPLOAD_ROOT = path.join(process.cwd(), "public", "uploads", "posture");
@@ -44,7 +44,7 @@ export async function runPostureAssessment(formData: FormData) {
 
   let result;
   let usedMock = false;
-  if (isConfigured()) {
+  if (isVisionConfigured()) {
     try {
       const dataUrls: string[] = [];
       for (const [, f] of Object.entries(files) as [string, File | null][]) {
@@ -63,12 +63,19 @@ export async function runPostureAssessment(formData: FormData) {
       usedMock = true;
       result = {
         ...MOCK_RESULT,
-        summary: `[AI 视觉调用失败,以下为示例结果供 UI 预览] ${e.message}\n` + MOCK_RESULT.summary,
+        summary: `[AI 视觉调用失败,以下为示例结果] ${e.message}\n\n` + MOCK_RESULT.summary,
       };
     }
   } else {
+    // DeepSeek 当前不支持图片输入,体态评估走示例结果
     usedMock = true;
-    result = MOCK_RESULT;
+    result = {
+      ...MOCK_RESULT,
+      summary:
+        "📌 当前 AI 后端(DeepSeek)不支持图片识别,以下为【示例结果】演示功能形态。\n" +
+        "如需真实体态 AI 分析,需接入多模态模型(通义千问-VL / GPT-4o / Claude)并在 .env 设 DEEPSEEK_VISION_ENABLED=true。\n\n" +
+        MOCK_RESULT.summary,
+    };
   }
 
   await prisma.postureAssessment.create({

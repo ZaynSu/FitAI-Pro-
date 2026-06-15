@@ -31,14 +31,32 @@ import {
 export const dynamic = "force-dynamic";
 const WEEKDAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const PLAN_QS = [
-  "给我一个本周训练计划", "胸肌训练计划", "背部训练计划", "腿部训练计划",
-  "全身力量3天/周", "减脂有氧+力量计划", "只有哑铃怎么练?", "解释渐进超负荷",
+  "📅 给我一份本周训练计划", "💪 胸肌训练计划", "🦵 腿部训练计划", "🔙 背部训练计划",
+  "🏋️ 全身力量 3 天/周", "🔥 减脂有氧+力量计划", "🏠 只有哑铃怎么练？",
+  "📈 怎么突破卧推瓶颈？", "🍚 增肌该怎么吃？", "❓ 解释渐进超负荷",
 ];
 const TIME_OPTS = (() => {
   const out: string[] = [];
   for (let h = 5; h < 23; h++) for (const m of [0, 30]) out.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
   return out;
 })();
+
+/** 功能说明卡 — 告诉用户这个 tab 是干嘛的、怎么用 */
+function FeatureIntro({ title, points }: { title: string; points: string[] }) {
+  return (
+    <div className="rounded-xl border border-cyan-brand/25 bg-cyan-brand/5 p-3">
+      <p className="text-cyan-brand font-bold text-sm">{title}</p>
+      <ul className="mt-1.5 space-y-1">
+        {points.map((p, i) => (
+          <li key={i} className="text-slate-300 text-xs leading-relaxed flex gap-1.5">
+            <span className="text-cyan-brand shrink-0">·</span>
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default async function TrainingPage({ searchParams }: { searchParams: { edit?: string; ask?: string } }) {
   const profile = await loadProfile();
@@ -130,37 +148,67 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
       })}
 
       <Tabs
-        defaultValue="ai"
+        defaultValue="today"
         items={[
-          { value: "ai", label: "🤖 AI 训练计划" },
-          { value: "plans", label: "📋 计划模板库" },
-          { value: "cal", label: "📅 训练日历" },
           { value: "today", label: "🎯 今日训练" },
-          { value: "advice", label: "💚 AI 联动建议" },
+          { value: "cal", label: "📅 训练日历" },
+          { value: "plans", label: "📋 计划库" },
+          { value: "ai", label: "🤖 AI 教练" },
+          { value: "report", label: "📊 训后总结" },
+          { value: "advice", label: "💚 联动建议" },
           { value: "chart", label: "📈 进步曲线" },
         ]}
       >
         {{
+          today: <TodayTab session={todaySession} schedules={todaySchedules} plans={plans} weekdayIdx={weekdayIdx} />,
+
+          cal: <CalendarTab plans={plans} weekStart={weekStart} schedules={weekSchedules} defaultTime={defaultTime} profile={profile} />,
+
+          plans: <PlansTab plans={plans} editId={searchParams.edit} />,
+
           ai: (
             <div className="space-y-4">
               <ChatBox
                 module="training"
                 initial={chatHistory as any}
                 starters={PLAN_QS}
-                placeholder="例如:我是新手,每周练3天,目标增肌"
-                height={420}
+                placeholder="例如：我是新手，每周练3天，目标增肌"
+                height={440}
+                intro={{
+                  title: "🤖 AI 私人教练 · 流式对话",
+                  desc: "已自动记住你的档案 / PR / 在用补剂 / 伤病史，可问训练计划、动作要点、增肌减脂、突破瓶颈等任何问题。当回复里含完整训练计划时，下方会出现「保存为计划模板」按钮一键存进计划库。",
+                }}
               />
               {parsedLatest && <AiPlanSaver aiText={lastAssistantText} userQuestion={lastUserQ} parsed={parsedLatest} />}
             </div>
           ),
 
-          plans: <PlansTab plans={plans} editId={searchParams.edit} />,
+          report: (
+            <div className="space-y-4">
+              <FeatureIntro
+                title="📊 训后 AI 总结报告"
+                points={[
+                  "完成训练后来这里，点「生成 AI 总结」让 DeepSeek 分析本次强度、肌群充分度、下次建议",
+                  "下方 3D 人体模型用颜色显示各肌群疲劳度（蓝→黄→红 = 0→10 级），可拖动旋转、悬停看明细",
+                  "如果填了「补剂使用清单」，这里会顺带提醒训后该补什么",
+                ]}
+              />
+              <ReportTab session={recentSessions[0]} userStackList={userStackList} />
+            </div>
+          ),
 
-          cal: <CalendarTab plans={plans} weekStart={weekStart} schedules={weekSchedules} defaultTime={defaultTime} profile={profile} />,
-
-          today: <TodayTab session={todaySession} schedules={todaySchedules} plans={plans} weekdayIdx={weekdayIdx} />,
-
-          advice: <AdviceTab targetSession={targetSession} sessions={recentSessions} profile={profile} />,
+          advice: (
+            <div className="space-y-4">
+              <FeatureIntro
+                title="💚 AI 联动建议"
+                points={[
+                  "基于你最近一次训练，给出伤病预警、辅助工具、营养补剂、渐进超负荷四类建议",
+                  "若你填了「补剂使用清单」，营养建议会直接推你已买的品牌，不再推销新产品",
+                ]}
+              />
+              <AdviceTab targetSession={targetSession} sessions={recentSessions} profile={profile} userStackList={userStackList} />
+            </div>
+          ),
 
           chart: <ChartTab sessions={recentSessions} />,
         }}

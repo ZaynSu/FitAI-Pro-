@@ -10,12 +10,15 @@ export function ChatBox({
   starters,
   placeholder,
   height = 460,
+  intro,
 }: {
   module: string;
   initial: Msg[];
   starters?: string[];
   placeholder?: string;
   height?: number;
+  /** 功能说明 — 空对话时作为引导 banner 显示 */
+  intro?: { title: string; desc: string };
 }) {
   const [messages, setMessages] = useState<Msg[]>(initial);
   const [input, setInput] = useState("");
@@ -66,7 +69,17 @@ export function ChatBox({
     <div className="card flex flex-col" style={{ minHeight: height + 60 }}>
       <div className="flex-1 overflow-y-auto space-y-3 pr-1" style={{ maxHeight: height }}>
         {messages.length === 0 ? (
-          <div className="text-slate-500 text-sm text-center py-12">暂无对话,可点击下方快速提问或输入问题</div>
+          <div className="py-6">
+            {intro ? (
+              <div className="text-center px-4">
+                <p className="text-cyan-brand font-bold">{intro.title}</p>
+                <p className="text-slate-400 text-sm mt-2 leading-relaxed">{intro.desc}</p>
+                <p className="text-slate-500 text-xs mt-4">👇 点下方快捷提问，或直接输入问题</p>
+              </div>
+            ) : (
+              <div className="text-slate-500 text-sm text-center">暂无对话，可点击下方快捷提问或输入问题</div>
+            )}
+          </div>
         ) : (
           messages.map((m, i) => (
             <div key={i} className={m.role === "user" ? "text-right" : "text-left"}>
@@ -85,13 +98,23 @@ export function ChatBox({
         <div ref={endRef} />
       </div>
 
-      {starters && messages.length === 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {starters.map((s) => (
-            <button key={s} onClick={() => send(s)} className="pill border border-ink-600 hover:border-cyan-brand/60 text-slate-300 text-xs">
-              {s}
-            </button>
-          ))}
+      {/* 快捷提问 — 始终可见，既是功能提示又是一键提问 */}
+      {starters && starters.length > 0 && (
+        <div className="mt-3">
+          <p className="text-[11px] text-slate-500 mb-1.5">💡 快捷提问（点击直接问）</p>
+          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: "thin" }}>
+            {starters.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => send(s)}
+                disabled={loading}
+                className="pill border border-ink-600 hover:border-cyan-brand/60 active:border-cyan-brand text-slate-300 text-xs whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

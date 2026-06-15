@@ -4,7 +4,10 @@
 const BASE = process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
 const KEY = process.env.DEEPSEEK_API_KEY ?? "";
 const TEXT_MODEL = process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
-const VISION_MODEL = process.env.DEEPSEEK_VISION_MODEL ?? "deepseek-vl2";
+const VISION_MODEL = process.env.DEEPSEEK_VISION_MODEL ?? "";
+// DeepSeek 官方 API 目前不支持图片输入(image_url)。仅当显式配置了支持多模态的
+// 模型 + DEEPSEEK_VISION_ENABLED=true 时才尝试真实视觉调用,否则体态评估走示例结果。
+const VISION_ENABLED = process.env.DEEPSEEK_VISION_ENABLED === "true" && Boolean(VISION_MODEL);
 
 export type ChatRole = "system" | "user" | "assistant";
 export interface ChatMessage {
@@ -13,7 +16,12 @@ export interface ChatMessage {
 }
 
 export function isConfigured() {
-  return Boolean(KEY);
+  const placeholder = /^sk-x+$/i.test(KEY);
+  return Boolean(KEY) && !placeholder;
+}
+
+export function isVisionConfigured() {
+  return isConfigured() && VISION_ENABLED;
 }
 
 export async function chat(opts: {
@@ -126,4 +134,4 @@ export async function visionChat(opts: {
   });
 }
 
-export { TEXT_MODEL, VISION_MODEL };
+export { TEXT_MODEL, VISION_MODEL, VISION_ENABLED };

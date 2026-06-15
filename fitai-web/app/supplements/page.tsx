@@ -139,13 +139,18 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
               module="supplement"
               initial={chatHistory as any}
               starters={[
-                "75kg增肌该选什么蛋白粉?",
-                "乳糖不耐受推荐",
-                "金标乳清和ISO100哪个好?",
-                "学生党性价比之选",
-                "减脂期补剂组合",
+                "🥛 75kg 增肌该选什么蛋白粉？",
+                "🚫 乳糖不耐受推荐什么？",
+                "🆚 金标乳清和 ISO100 哪个好？",
+                "🎓 学生党性价比之选",
+                "🔥 减脂期补剂组合",
+                "💊 我现在吃的补剂有必要吗？",
               ]}
               placeholder="向 AI 营养师提问..."
+              intro={{
+                title: "🤖 AI 营养师 · 多轮对话",
+                desc: "基于你的档案（年龄/体重/目标/伤病）给个性化补剂建议——帮你省钱、保命、用对。也可以在「个性化推荐」里填写在用补剂，让 AI 做推荐/安慰/不符合三分类。",
+              }}
             />
           ),
         }}

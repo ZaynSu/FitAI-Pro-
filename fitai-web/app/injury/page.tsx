@@ -12,7 +12,7 @@ const AREAS = ["膝关节", "肩关节", "腰部/脊柱", "肘关节", "踝关�
 const PAIN_TYPES = ["刺痛(急性、尖锐)", "酸痛(肌肉疲劳感)", "胀痛(持续性肿胀感)", "灼烧感(神经相关)", "钝痛(慢性不适)", "运动时痛、休息不痛", "休息时也痛"];
 const DURATIONS = ["刚刚发生(<24小时)", "几天(1-7天)", "几周(1-4周)", "超过1个月", "超过3个月(慢性)"];
 const TRIGGERS = ["训练中突然受伤", "训练后逐渐出现", "长期积累,无明显诱因", "日常生活动作引起", "旧伤复发"];
-const QUICK_QS = ["膝盖深蹲时疼痛怎么办?", "RICE原则是什么?", "肩袖损伤如何康复?", "腰痛能继续训练吗?"];
+const QUICK_QS = ["🦵 膝盖深蹲时疼痛怎么办？", "🧊 RICE 原则是什么？", "💪 肩袖损伤如何康复？", "🔙 腰痛能继续训练吗？", "🩹 拉伸能缓解酸痛吗？", "⏱️ 受伤后多久能恢复训练？"];
 
 export default async function InjuryPage() {
   const history = await loadChat("injury", 100);
@@ -56,23 +56,17 @@ export default async function InjuryPage() {
             </SaveForm>
           ),
           chat: (
-            <div className="space-y-3">
-              <p className="text-slate-300 text-sm">⚡ 快速提问</p>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                {QUICK_QS.map((q) => (
-                  <a key={q} href={`?ask=${encodeURIComponent(q)}#chat`} className="card text-xs text-center hover:border-rose-brand/40 transition py-3 break-all">
-                    {q}
-                  </a>
-                ))}
-              </div>
-              <ChatBox
-                module="injury"
-                initial={history as any}
-                starters={QUICK_QS}
-                placeholder="向 AI 康复师继续提问..."
-                height={420}
-              />
-            </div>
+            <ChatBox
+              module="injury"
+              initial={history as any}
+              starters={QUICK_QS}
+              placeholder="向 AI 康复师继续提问..."
+              height={420}
+              intro={{
+                title: "🩺 AI 康复师 · 多轮对话",
+                desc: "描述你的伤病症状，AI 会给出可能原因、应急处理（RICE）、是否需就医、康复训练建议。也可在「填写症状」Tab 用表单快速生成评估。注意：不替代医生诊断。",
+              }}
+            />
           ),
         }}
       </Tabs>
