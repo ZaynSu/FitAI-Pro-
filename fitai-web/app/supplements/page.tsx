@@ -11,8 +11,8 @@ import {
 } from "@/lib/supplements";
 import { Tabs } from "@/components/tabs";
 import { ChatBox } from "@/components/chat-box";
-import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction, submitProductAction, verifyProductAction } from "./actions";
-import { getPendingProducts } from "@/lib/supplements";
+import { submitRatingAction, likeRatingAction, startCycleAction, endCycleAction, submitProductAction, verifyProductAction, addToMyStackAction, removeFromMyStackAction, analyzeMyStackAction } from "./actions";
+import { getPendingProducts, getActiveStack } from "@/lib/supplements";
 import { getCategories as getSuppCats } from "@/lib/supplement-data";
 import { localTodayIso, toLocalIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
@@ -27,6 +27,7 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
   const allBrands = await getAllBrands();
   const allCats = await getAllSupplementCategories();
   const chatHistory = await loadChat("supplement", 100);
+  const myStack = await getActiveStack();
 
   const goal = profile?.goal ?? "健康维持";
   const stack = getGoalStack(goal);
@@ -101,6 +102,9 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
                       );
                     })}
                   </div>
+
+                  {/* ===== 我的补剂使用清单 + AI 三分类 ===== */}
+                  <MyStack stack={myStack} suppCats={allCats} />
                 </>
               )}
             </div>
@@ -147,6 +151,89 @@ export default async function SupplementsPage({ searchParams }: { searchParams: 
         }}
       </Tabs>
     </div>
+  );
+}
+
+function MyStack({ stack, suppCats }: { stack: any[]; suppCats: string[] }) {
+  const tagBadge = (tag: string | null) => {
+    if (!tag) return null;
+    const map: Record<string, { c: string; l: string }> = {
+      recommend: { c: "border-mint-brand/60 text-mint-brand bg-mint-brand/10", l: "✅ 推荐" },
+      placebo: { c: "border-amber-300/60 text-amber-300 bg-amber-300/10", l: "⚠️ 安慰" },
+      mismatch: { c: "border-rose-brand/60 text-rose-brand bg-rose-brand/10", l: "❌ 不符合" },
+    };
+    const m = map[tag];
+    if (!m) return null;
+    return <span className={`pill border text-xs ${m.c}`}>{m.l}</span>;
+  };
+
+  return (
+    <section className="mt-6">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <p className="text-slate-300 font-bold">💊 我的补剂使用清单</p>
+        <SaveForm action={analyzeMyStackAction} successMsg="🤖 AI 已重新分类">
+          <button className="btn-ghost text-xs" disabled={stack.length === 0}>🤖 AI 三分类分析</button>
+        </SaveForm>
+      </div>
+      <p className="text-xs text-slate-500 mb-3">
+        填了在用补剂后,「训练页 → AI 联动建议」会直接推荐你已经买的产品,不推销新品牌。
+      </p>
+
+      <SaveForm action={addToMyStackAction} successMsg="✅ 已添加" resetOnSuccess className="card grid grid-cols-2 sm:grid-cols-6 gap-2 items-end mb-3">
+        <label className="col-span-2 sm:col-span-2">
+          <span className="label">补剂名 *</span>
+          <input className="input" name="productName" placeholder="如 乳清蛋白" required />
+        </label>
+        <label className="col-span-1">
+          <span className="label">品牌</span>
+          <input className="input" name="brand" placeholder="MyProtein" />
+        </label>
+        <label className="col-span-1">
+          <span className="label">品类</span>
+          <select className="input" name="category" defaultValue="">
+            <option value="">—</option>
+            {suppCats.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label className="col-span-1">
+          <span className="label">剂量</span>
+          <input className="input" name="dosage" placeholder="30g" />
+        </label>
+        <button className="btn-primary col-span-1">添加</button>
+      </SaveForm>
+
+      {stack.length === 0 ? (
+        <div className="card text-slate-400 text-sm text-center">还没添加在用补剂。添加后 AI 教练会基于你已购买的品牌给训后建议。</div>
+      ) : (
+        <ul className="space-y-2">
+          {stack.map((s) => (
+            <li key={s.id} className="card">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-100">{s.productName}</span>
+                    {s.brand && <span className="text-xs text-slate-500">{s.brand}</span>}
+                    {tagBadge(s.aiTag)}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    {[s.category, s.dosage, `开始 ${s.startDate}`].filter(Boolean).join(" · ")}
+                  </div>
+                  {s.aiReason && (
+                    <div className="text-sm text-slate-300 mt-2 bg-ink-700/40 rounded p-2 border border-ink-600/60">
+                      {s.aiReason}
+                    </div>
+                  )}
+                </div>
+                <form action={removeFromMyStackAction}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <button className="text-rose-brand/80 text-xs">删除</button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

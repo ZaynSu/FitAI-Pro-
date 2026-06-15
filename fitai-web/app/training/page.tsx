@@ -16,6 +16,10 @@ import { SessionTracker } from "@/components/session-tracker";
 import { PeriodDecisionCard } from "@/components/period-decision";
 import { toLocalIso, localTodayIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
+import { Anatomy3D } from "@/components/anatomy3d";
+import { computeSessionIntensity, computeWeeklyFrequency, fatigueColor, MUSCLE_LIST, type Muscle, RECOVERY_HOURS } from "@/lib/intensity";
+import { getActiveStack } from "@/lib/supplements";
+import { generateSessionReportAction } from "./actions";
 import {
   createManualPlanAction, updatePlanAction, deletePlanAction,
   setDefaultTimeAction, quickScheduleAction, batchScheduleAction,
@@ -76,6 +80,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
 
   // AI 联动建议 target session
   const targetSession = recentSessions[0] ?? null;
+  const userStackList = await getActiveStack();
 
   return (
     <div className="space-y-6">
@@ -443,7 +448,7 @@ function TodayTab({ session, schedules, plans, weekdayIdx }: any) {
 }
 
 // ============ Tab 5: AI 联动建议 ============
-function AdviceTab({ targetSession, sessions, profile }: any) {
+function AdviceTab({ targetSession, sessions, profile, userStackList }: any) {
   if (!targetSession) {
     return <div className="card text-slate-400 text-sm">还没有完成的训练。完成一次训练后会自动在这里显示个性化建议</div>;
   }
@@ -502,18 +507,42 @@ function AdviceTab({ targetSession, sessions, profile }: any) {
         </section>
       )}
 
-      {/* 营养与补剂建议 */}
+      {/* 营养与补剂建议 — 若用户填了清单,直接推自己的 */}
       <section>
         <p className="text-slate-200 font-bold">💊 营养与补剂建议</p>
         {nutrition.post_workout.map((t, i) => <p key={i} className="text-slate-300 text-sm">· {t}</p>)}
-        <p className="text-slate-300 font-bold mt-2 text-sm">推荐补剂:</p>
-        {nutrition.supplements.map((s, i) => (
-          <div key={i} className="rounded-lg px-3 py-2 my-1 bg-ink-900/50 border border-ink-600">
-            <p className="text-mint-brand font-bold text-sm">{s.priority === "core" ? "🔴 核心" : "🟡 可选"} {s.category}</p>
-            <p className="text-slate-300 text-xs">{s.reason}</p>
-          </div>
-        ))}
-        <p className="text-slate-400 text-xs mt-2">→ 想查看具体品牌产品?前往「补剂推荐」</p>
+        {userStackList && userStackList.length > 0 ? (
+          <>
+            <p className="text-slate-300 font-bold mt-2 text-sm">基于你的在用补剂:</p>
+            {userStackList.map((s: any) => {
+              const matched = nutrition.supplements.find((n) => s.category === n.category || (n.category && s.productName.includes(n.category)));
+              const tagMap: Record<string, string> = { recommend: "✅", placebo: "⚠️", mismatch: "❌" };
+              return (
+                <div key={s.id} className="rounded-lg px-3 py-2 my-1 bg-mint-brand/5 border border-mint-brand/30">
+                  <p className="text-mint-brand font-bold text-sm">
+                    {tagMap[s.aiTag ?? ""] ?? "💊"} {s.productName} {s.brand && <span className="text-xs text-slate-400">({s.brand})</span>}
+                  </p>
+                  <p className="text-slate-300 text-xs mt-1">
+                    {matched ? `今天训练建议: ${matched.reason}` : "继续按你的计划服用"}
+                    {s.dosage && ` · 剂量 ${s.dosage}`}
+                  </p>
+                </div>
+              );
+            })}
+            <p className="text-slate-400 text-xs mt-2">→ 改清单去「补剂推荐 → 个性化推荐」</p>
+          </>
+        ) : (
+          <>
+            <p className="text-slate-300 font-bold mt-2 text-sm">推荐补剂:</p>
+            {nutrition.supplements.map((s, i) => (
+              <div key={i} className="rounded-lg px-3 py-2 my-1 bg-ink-900/50 border border-ink-600">
+                <p className="text-mint-brand font-bold text-sm">{s.priority === "core" ? "🔴 核心" : "🟡 可选"} {s.category}</p>
+                <p className="text-slate-300 text-xs">{s.reason}</p>
+              </div>
+            ))}
+            <p className="text-slate-400 text-xs mt-2">→ 填了「我的补剂使用清单」后这里会直接推你的品牌</p>
+          </>
+        )}
       </section>
 
       {/* 渐进超负荷建议 */}
@@ -529,7 +558,98 @@ function AdviceTab({ targetSession, sessions, profile }: any) {
   );
 }
 
-// ============ Tab 6: 进步曲线 + PR + 历史 ============
+// ============ Tab 训后总结 (NEW) ============
+function ReportTab({ session, userStackList }: { session: any; userStackList: any[] }) {
+  if (!session) {
+    return <div className="card text-slate-400 text-sm">还没有完成的训练。完成一次训练后会自动在这里显示 AI 总结报告。</div>;
+  }
+  let exData: any[] = [];
+  try { exData = JSON.parse(session.exercisesData); } catch {}
+  const sets = exData.flatMap((ex: any) =>
+    (ex.set_logs ?? []).filter((sl: any) => sl.done).map((sl: any) => ({
+      exerciseName: ex.name,
+      weightKg: Number(sl.actual_weight) || 0,
+      reps: Number(sl.actual_reps) || 0,
+    }))
+  );
+  const intensity = computeSessionIntensity(sets);
+  const fatigueMap: Partial<Record<Muscle, number>> = {};
+  for (const m of intensity.muscleStats) fatigueMap[m.muscle] = m.fatigueLevel;
+
+  let report: { summary?: string; fatigueMap?: any } | null = null;
+  if (session.aiReport) {
+    try { report = JSON.parse(session.aiReport); } catch {}
+  }
+
+  return (
+    <div className="space-y-4">
+      <header className="card">
+        <div className="card-title mb-2">📊 最近一次训练 · {session.sessionDate}</div>
+        <div className="text-cyan-brand font-bold">{session.planName ?? "训练"}</div>
+        <div className="text-slate-400 text-xs mt-1">
+          目标:{session.targetMuscle ?? "—"} · 总容量 {Math.round(session.totalVolume ?? 0)} kg·rep · 时长 {session.durationMinutes ?? 0} 分钟 · 负荷 {intensity.loadGrade}
+        </div>
+      </header>
+
+      {/* AI 报告 */}
+      <section className="card border-mint-brand/30">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="card-title">🤖 AI 总结报告</div>
+          {!report?.summary && (
+            <SaveForm action={generateSessionReportAction} successMsg="✅ 报告已生成">
+              <input type="hidden" name="sessionId" value={session.id} />
+              <button className="btn-primary text-xs">生成 AI 总结</button>
+            </SaveForm>
+          )}
+        </div>
+        {report?.summary ? (
+          <pre className="whitespace-pre-wrap text-slate-200 text-sm leading-relaxed mt-2">{report.summary}</pre>
+        ) : (
+          <p className="text-slate-400 text-sm mt-2">点击右上按钮调 DeepSeek 生成本次训练的总结(强度/不足/下次建议)</p>
+        )}
+      </section>
+
+      {/* 3D 解剖图 — 疲劳着色 */}
+      <section className="card p-0 overflow-hidden">
+        <div className="px-4 pt-4">
+          <div className="card-title">🧬 各肌群激活与疲劳</div>
+          <p className="text-xs text-slate-500 mt-1">拖动旋转 · 鼠标悬停查看明细 · 0-10 级颜色 vs 时间</p>
+        </div>
+        <Anatomy3D fatigue={fatigueMap} />
+      </section>
+
+      {/* 肌群明细 */}
+      <section className="card">
+        <div className="card-title mb-2">肌群明细</div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+          {intensity.muscleStats.map((m) => (
+            <div key={m.muscle} className="rounded p-2 border" style={{ borderColor: fatigueColor(m.fatigueLevel) }}>
+              <div style={{ color: fatigueColor(m.fatigueLevel) }} className="font-bold">{m.muscle}</div>
+              <div className="text-slate-300">{m.workingSets} 组 / {Math.round(m.volume)} kg·rep</div>
+              <div className="text-slate-500">疲劳 {m.fatigueLevel}/10 · 恢复 {m.recoveryHours}h</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 当前在用补剂回顾 */}
+      {userStackList.length > 0 && (
+        <section className="card">
+          <div className="card-title mb-2">💊 训后建议补剂(基于你的清单)</div>
+          <ul className="text-sm space-y-1">
+            {userStackList.map((s: any) => (
+              <li key={s.id} className="px-3 py-1.5 rounded bg-ink-900/50 border border-ink-600">
+                {s.productName} {s.brand && <span className="text-slate-500 text-xs">({s.brand})</span>} {s.dosage && <span className="text-slate-400 text-xs">· {s.dosage}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+// ============ Tab 6: 进步曲线 + PR + 历史 + 强度模型 ============
 function ChartTab({ sessions }: { sessions: any[] }) {
   if (!sessions.length) {
     return <div className="card text-slate-400 text-sm">还没有训练记录。完成至少一次训练后会显示进步曲线</div>;
@@ -537,6 +657,10 @@ function ChartTab({ sessions }: { sessions: any[] }) {
   const totalSessions = sessions.length;
   const totalVolume = sessions.reduce((a, s) => a + (s.totalVolume ?? 0), 0);
   const totalMinutes = sessions.reduce((a, s) => a + (s.durationMinutes ?? 0), 0);
+
+  // 本周肌群频率(容量×强度×频率 — 频率维度)
+  const weeklyFreq = computeWeeklyFrequency(sessions, 7);
+  const trainedMuscles = MUSCLE_LIST.filter((m) => weeklyFreq[m] > 0);
 
   // 折线图数据
   const chartData = sessions.slice(0, 30).reverse().map((s) => ({
@@ -572,6 +696,30 @@ function ChartTab({ sessions }: { sessions: any[] }) {
         <Metric label="累计训练容量" value={`${Math.round(totalVolume)}`} suffix="kg" color="text-mint-brand" />
         <Metric label="累计训练时长" value={Math.round(totalMinutes / 60)} suffix="小时" color="text-violet-brand" />
       </div>
+
+      {/* 强度模型: 容量×强度×频率 - 本周肌群频率 + 恢复时间预测 */}
+      {trainedMuscles.length > 0 && (
+        <section className="card">
+          <div className="card-title mb-2">⚡ 力量训练强度模型(容量 × 强度 × 频率)</div>
+          <p className="text-xs text-slate-500 mb-3">基于过去 7 天每肌群训练频次,推算下一次最早可训练时间</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            {trainedMuscles.map((m) => {
+              const freq = weeklyFreq[m];
+              const recHrs = RECOVERY_HOURS[m];
+              const overTrain = freq > Math.floor(168 / recHrs);
+              return (
+                <div key={m} className="rounded p-2 border border-ink-600 bg-ink-900/40">
+                  <div className={`font-bold ${overTrain ? "text-rose-brand" : "text-cyan-brand"}`}>{m}</div>
+                  <div className="text-slate-300">本周 {freq} 次 · 恢复 ~{recHrs}h</div>
+                  <div className={overTrain ? "text-rose-brand" : "text-mint-brand"}>
+                    {overTrain ? "⚠️ 可能过载" : "✅ 频率合理"}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="card">
         <p className="text-slate-200 font-bold mb-3">📈 每次训练总容量</p>

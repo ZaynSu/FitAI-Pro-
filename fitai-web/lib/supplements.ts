@@ -156,6 +156,25 @@ export async function addSupplementCycle(args: {
   });
 }
 
+/** 用户当前在用补剂(SupplementCycle endDate=null) */
+export async function getActiveStack() {
+  return prisma.supplementCycle.findMany({
+    where: { userId: DEFAULT_USER_ID, endDate: null },
+    orderBy: { startDate: "desc" },
+  });
+}
+
+export async function deleteSupplementCycle(id: number) {
+  return prisma.supplementCycle.delete({ where: { id } });
+}
+
+export async function updateStackAiTag(id: number, aiTag: string, aiReason: string) {
+  return prisma.supplementCycle.update({
+    where: { id },
+    data: { aiTag, aiReason },
+  });
+}
+
 export async function endSupplementCycle(id: number, endDate: string, notesAppend?: string) {
   const cur = await prisma.supplementCycle.findUnique({ where: { id } });
   if (!cur) return;

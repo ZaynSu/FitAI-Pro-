@@ -192,6 +192,8 @@ model WorkoutSession {
   durationMinutes Int?      @map("duration_minutes")
   notes           String?
   status          String    @default("in_progress")  // in_progress / finished / skipped
+  /// 训后 AI 总结 (DeepSeek 生成) - JSON: {summary, fatigueMap:{muscle:0-10}}
+  aiReport        String?   @map("ai_report")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   @@index([userId, sessionDate])
@@ -332,6 +334,9 @@ model SupplementCycle {
   startDate   String   @map("start_date")
   endDate     String?  @map("end_date")
   dosage      String?
+  /// AI 三分类结果: recommend / placebo / mismatch
+  aiTag       String?  @map("ai_tag")
+  aiReason    String?  @map("ai_reason")
   notes       String?
   createdAt   DateTime @default(now()) @map("created_at")
 
@@ -370,6 +375,18 @@ model PR {
 
   @@index([userId, exerciseName])
   @@map("pr")
+}
+
+model SessionMuscleStats {
+  id            Int      @id @default(autoincrement())
+  sessionId     Int      @map("session_id")
+  muscle        String
+  volume        Float
+  workingSets   Int      @map("working_sets")
+  fatigueLevel  Float    @map("fatigue_level")
+
+  @@index([sessionId])
+  @@map("session_muscle_stats")
 }
 
 // ============================================================

@@ -361,3 +361,63 @@ export async function abandonSessionAction(formData: FormData) {
   revalidatePath("/training");
   revalidatePath("/");
 }
+
+// ===== 训后 AI 总结(DeepSeek) =====
+export async function generateSessionReportAction(formData: FormData) {
+  const id = n(formData.get("sessionId"));
+  if (!id) return;
+  const session = await prisma.workoutSession.findUnique({ where: { id } });
+  if (!session) return;
+
+  const { computeSessionIntensity } = await import("@/lib/intensity");
+  const { chat, isConfigured } = await import("@/lib/deepseek");
+  const { buildUserMemoryPrompt } = await import("@/lib/memory");
+
+  let exs: any[] = [];
+  try { exs = JSON.parse(session.exercisesData); } catch {}
+  const sets = exs.flatMap((ex: any) =>
+    (ex.set_logs ?? []).filter((sl: any) => sl.done).map((sl: any) => ({
+      exerciseName: ex.name,
+      weightKg: Number(sl.actual_weight) || 0,
+      reps: Number(sl.actual_reps) || 0,
+    }))
+  );
+  const stats = computeSessionIntensity(sets);
+
+  let summary = "";
+  if (!isConfigured()) {
+    summary = `[未配置 DEEPSEEK_API_KEY,以下为本地分析]\n训练量 ${stats.totalVolume} kg·rep · ${stats.totalWorkingSets} 工作组 · 负荷:${stats.loadGrade}\n各肌群:${stats.muscleStats.map((m) => `${m.muscle}(${m.workingSets}组 疲劳${m.fatigueLevel}/10)`).join(" / ")}`;
+  } else {
+    try {
+      const memory = await buildUserMemoryPrompt();
+      const setsText = sets.map((s) => `${s.exerciseName} ${s.weightKg}kg × ${s.reps}`).join("\n");
+      const muscleText = stats.muscleStats.map((m) => `${m.muscle}:${m.workingSets}组/${Math.round(m.volume)}kg·rep (疲劳 ${m.fatigueLevel}/10)`).join("; ");
+      summary = await chat({
+        messages: [
+          { role: "system", content: memory },
+          {
+            role: "user",
+            content:
+              `请基于以下数据为我生成本次训练总结(200字以内,分 3 段):\n` +
+              `1) 一句话评价强度;\n2) 哪些肌群充分/不足;\n3) 下次训练具体建议。\n\n` +
+              `## 本次训练\n训练量 ${stats.totalVolume} kg·rep | 工作组 ${stats.totalWorkingSets} | 负荷 ${stats.loadGrade}` +
+              `${stats.relIntensity ? ` | 相对强度 ${(stats.relIntensity * 100).toFixed(0)}%` : ""}\n\n` +
+              `## 各肌群\n${muscleText}\n\n## 动作列表\n${setsText}`,
+          },
+        ],
+        temperature: 0.6,
+      });
+    } catch (e: any) {
+      summary = `[AI 调用失败] ${e.message}`;
+    }
+  }
+
+  const fatigueMap: Record<string, number> = {};
+  for (const m of stats.muscleStats) fatigueMap[m.muscle] = m.fatigueLevel;
+
+  await prisma.workoutSession.update({
+    where: { id },
+    data: { aiReport: JSON.stringify({ summary, fatigueMap, stats }) },
+  });
+  revalidatePath("/training");
+}

@@ -6,10 +6,11 @@ import clsx from "clsx";
 const items = [
   { href: "/", label: "首页", emoji: "⚡" },
   { href: "/profile", label: "用户档案", short: "档案", emoji: "👤" },
-  { href: "/supplements", label: "补剂推荐", short: "补剂", emoji: "💊" },
-  { href: "/injury", label: "伤病筛查", short: "伤病", emoji: "🩺" },
   { href: "/training", label: "力量训练", short: "训练", emoji: "🏋️" },
+  { href: "/posture", label: "体态评估", short: "体态", emoji: "🧍" },
+  { href: "/supplements", label: "补剂推荐", short: "补剂", emoji: "💊" },
   { href: "/equipment", label: "辅助工具", short: "工具", emoji: "🛡️" },
+  { href: "/injury", label: "伤病筛查", short: "伤病", emoji: "🩺" },
 ];
 
 export function Nav() {
@@ -56,7 +57,7 @@ export function Nav() {
       </header>
 
       {/* 移动端底部 Tab Bar(iOS 风) */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-ink-900/95 backdrop-blur border-t border-ink-600/60 grid grid-cols-6 pb-[env(safe-area-inset-bottom)]">
+      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-ink-900/95 backdrop-blur border-t border-ink-600/60 grid grid-cols-7 pb-[env(safe-area-inset-bottom)]">
         {items.map((it) => {
           const active = path === it.href || (it.href !== "/" && path.startsWith(it.href));
           return (
