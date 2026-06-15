@@ -4,10 +4,12 @@ import { prisma, DEFAULT_USER_ID } from "@/lib/prisma";
 import { SaveForm } from "@/components/save-form";
 import { runPostureAssessment, deleteAssessment } from "./actions";
 import { toLocalIso } from "@/lib/dates";
+import { isVisionConfigured } from "@/lib/deepseek";
 
 export const dynamic = "force-dynamic";
 
 export default async function PosturePage() {
+  const visionOk = isVisionConfigured();
   const history = await prisma.postureAssessment.findMany({
     where: { userId: DEFAULT_USER_ID },
     orderBy: { createdAt: "desc" },
@@ -29,6 +31,18 @@ export default async function PosturePage() {
           4 张照片 → AI 识别 5-10 种常见体态问题 → 改善动作推荐
         </p>
       </header>
+
+      {!visionOk && (
+        <section className="card border-amber-300/40 bg-amber-300/5">
+          <p className="text-amber-300 text-sm">
+            ⚠️ 尚未配置视觉服务，当前点「开始评估」会返回<strong>示例结果</strong>演示功能。
+          </p>
+          <p className="text-slate-400 text-xs mt-1 leading-relaxed">
+            要真实 AI 体态分析：去阿里云百炼申请 API Key（通义千问 VL 支持图片识别），
+            填入 <code>fitai-web/.env</code> 的 <code>VISION_API_KEY</code> 后重启即可。
+          </p>
+        </section>
+      )}
 
       {/* 隐私 + 着装提示 */}
       <section className="card border-amber-300/30 bg-amber-300/5">

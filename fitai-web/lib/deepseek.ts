@@ -4,10 +4,14 @@
 const BASE = process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
 const KEY = process.env.DEEPSEEK_API_KEY ?? "";
 const TEXT_MODEL = process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
-const VISION_MODEL = process.env.DEEPSEEK_VISION_MODEL ?? "";
-// DeepSeek 官方 API 目前不支持图片输入(image_url)。仅当显式配置了支持多模态的
-// 模型 + DEEPSEEK_VISION_ENABLED=true 时才尝试真实视觉调用,否则体态评估走示例结果。
-const VISION_ENABLED = process.env.DEEPSEEK_VISION_ENABLED === "true" && Boolean(VISION_MODEL);
+
+// ===== 视觉服务(独立 provider) =====
+// DeepSeek 官方 API 不支持图片输入,体态评估单独走一个支持多模态的 provider。
+// 默认配置为阿里云百炼(通义千问 VL),OpenAI 兼容协议 + base64 data URL。
+// 用户只需在 .env 填 VISION_API_KEY 即可启用;留空则体态评估走示例结果。
+const VISION_BASE = process.env.VISION_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1";
+const VISION_KEY = process.env.VISION_API_KEY ?? "";
+const VISION_MODEL = process.env.VISION_MODEL ?? "qwen-vl-max";
 
 export type ChatRole = "system" | "user" | "assistant";
 export interface ChatMessage {
@@ -21,7 +25,8 @@ export function isConfigured() {
 }
 
 export function isVisionConfigured() {
-  return isConfigured() && VISION_ENABLED;
+  const placeholder = /^sk-x+$/i.test(VISION_KEY);
+  return Boolean(VISION_KEY) && !placeholder;
 }
 
 export async function chat(opts: {
@@ -113,25 +118,38 @@ export async function chatStream(opts: {
   });
 }
 
-/** 视觉模型调用：dataUrls 是 data:image/...;base64,xxx 数组 */
+/**
+ * 视觉模型调用 — 走独立的 VISION provider(默认通义千问 VL)。
+ * dataUrls 是 data:image/...;base64,xxx 数组。OpenAI 兼容协议。
+ */
 export async function visionChat(opts: {
   systemPrompt: string;
   userPrompt: string;
   images: string[]; // data URLs
 }): Promise<string> {
-  if (!KEY) throw new Error("DEEPSEEK_API_KEY 未配置");
+  if (!VISION_KEY) throw new Error("VISION_API_KEY 未配置(体态评估需要多模态视觉服务,如通义千问 VL)");
   const content: any[] = [{ type: "text", text: opts.userPrompt }];
   for (const url of opts.images) content.push({ type: "image_url", image_url: { url } });
 
-  return chat({
-    model: VISION_MODEL,
-    messages: [
-      { role: "system", content: opts.systemPrompt },
-      { role: "user", content },
-    ],
-    responseFormat: "json_object",
-    temperature: 0.3,
+  const res = await fetch(`${VISION_BASE}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${VISION_KEY}` },
+    body: JSON.stringify({
+      model: VISION_MODEL,
+      messages: [
+        { role: "system", content: opts.systemPrompt },
+        { role: "user", content },
+      ],
+      temperature: 0.3,
+      stream: false,
+    }),
   });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`视觉服务请求失败 ${res.status}: ${text.slice(0, 300)}`);
+  }
+  const data: any = await res.json();
+  return data.choices?.[0]?.message?.content ?? "";
 }
 
-export { TEXT_MODEL, VISION_MODEL, VISION_ENABLED };
+export { TEXT_MODEL, VISION_MODEL };

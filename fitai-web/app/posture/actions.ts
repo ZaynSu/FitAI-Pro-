@@ -67,13 +67,14 @@ export async function runPostureAssessment(formData: FormData) {
       };
     }
   } else {
-    // DeepSeek 当前不支持图片输入,体态评估走示例结果
+    // 未配置视觉服务(VISION_API_KEY),走示例结果
     usedMock = true;
     result = {
       ...MOCK_RESULT,
       summary:
-        "📌 当前 AI 后端(DeepSeek)不支持图片识别,以下为【示例结果】演示功能形态。\n" +
-        "如需真实体态 AI 分析,需接入多模态模型(通义千问-VL / GPT-4o / Claude)并在 .env 设 DEEPSEEK_VISION_ENABLED=true。\n\n" +
+        "📌 尚未配置视觉服务,以下为【示例结果】演示功能形态。\n" +
+        "如需真实体态 AI 分析:去阿里云百炼(bailian.console.aliyun.com)申请 API Key,\n" +
+        "填入 fitai-web/.env 的 VISION_API_KEY 后重启即可(默认用通义千问 qwen-vl-max)。\n\n" +
         MOCK_RESULT.summary,
     };
   }
