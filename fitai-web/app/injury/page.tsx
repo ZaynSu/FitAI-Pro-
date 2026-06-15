@@ -1,21 +1,20 @@
 // 伤病筛查 — 复刻 pages/3_伤病筛查.py
-// 两个 tab: 填写症状表单 / 多轮 AI 对话
+// 填写症状(表单直接出结果) / 深度筛查(继承症状评估上下文继续多轮对话)
 import { loadChat } from "@/lib/chat";
 import { ChatBox } from "@/components/chat-box";
-import { submitInjuryForm } from "./actions";
+import { InjuryForm } from "@/components/injury-form";
 import { Tabs } from "@/components/tabs";
-import { SaveForm } from "@/components/save-form";
 
 export const dynamic = "force-dynamic";
 
-const AREAS = ["膝关节", "肩关节", "腰部/脊柱", "肘关节", "踝关节", "髋关节", "颈部", "其他部位"];
-const PAIN_TYPES = ["刺痛(急性、尖锐)", "酸痛(肌肉疲劳感)", "胀痛(持续性肿胀感)", "灼烧感(神经相关)", "钝痛(慢性不适)", "运动时痛、休息不痛", "休息时也痛"];
-const DURATIONS = ["刚刚发生(<24小时)", "几天(1-7天)", "几周(1-4周)", "超过1个月", "超过3个月(慢性)"];
-const TRIGGERS = ["训练中突然受伤", "训练后逐渐出现", "长期积累,无明显诱因", "日常生活动作引起", "旧伤复发"];
-const QUICK_QS = ["🦵 膝盖深蹲时疼痛怎么办？", "🧊 RICE 原则是什么？", "💪 肩袖损伤如何康复？", "🔙 腰痛能继续训练吗？", "🩹 拉伸能缓解酸痛吗？", "⏱️ 受伤后多久能恢复训练？"];
+const QUICK_QS = [
+  "🦵 膝盖深蹲时疼痛怎么办？", "🧊 RICE 原则是什么？", "💪 肩袖损伤如何康复？",
+  "🔙 腰痛能继续训练吗？", "🩹 拉伸能缓解酸痛吗？", "⏱️ 受伤后多久能恢复训练？",
+];
 
 export default async function InjuryPage() {
   const history = await loadChat("injury", 100);
+  const hasContext = history.length > 0;
 
   return (
     <div className="space-y-6">
@@ -23,72 +22,35 @@ export default async function InjuryPage() {
         <h1 className="font-display text-4xl bg-gradient-to-r from-rose-brand to-amber-400 bg-clip-text text-transparent">
           🩺 伤病筛查
         </h1>
-        <p className="text-slate-400 text-sm mt-2">描述症状 → 点击 AI 评估 → 查看结果(不替代医生诊断)</p>
+        <p className="text-slate-400 text-sm mt-2">填写症状 → 直接出 AI 评估 → 需要时进「深度筛查」继续追问（不替代医生诊断）</p>
       </header>
 
       <Tabs
         defaultValue="form"
         items={[
-          { value: "form", label: "📋 填写症状(点这里开始)" },
-          { value: "chat", label: "💬 对话记录" },
+          { value: "form", label: "📋 填写症状" },
+          { value: "deep", label: "💬 深度筛查" },
         ]}
       >
         {{
-          form: (
-            <SaveForm action={submitInjuryForm} successMsg="✅ 已提交,请去对话 Tab 让 AI 评估" className="card space-y-4">
-              <div className="grid md:grid-cols-2 gap-3">
-                <SelectField label="受伤/疼痛部位" name="area" options={AREAS} />
-                <SelectField label="持续时间" name="duration" options={DURATIONS} />
-                <SelectField label="疼痛性质" name="painType" options={PAIN_TYPES} />
-                <SelectField label="触发原因" name="trigger" options={TRIGGERS} />
-              </div>
-              <Slider label="疼痛程度(1 轻微 ～ 10 剧烈)" name="painLevel" min={1} max={10} defaultValue={4} />
-              <label className="block">
-                <span className="label">补充说明(可选)</span>
-                <textarea className="input" name="extra" rows={3} placeholder="有无肿胀?有无弹响?之前是否有过类似情况?" />
-              </label>
-
-              <button className="btn-primary w-full">🔍 提交症状(去对话 Tab 让 AI 给评估)</button>
-
-              <div className="text-xs text-slate-500 leading-relaxed bg-rose-brand/5 border-l-2 border-rose-brand/40 p-3 rounded">
-                ⚠️ 以下情况请立即就医:剧烈疼痛无法活动 · 明显肿胀变形 · 关节不稳定 · 麻木失去知觉 · 持续疼痛超过 2 周
-              </div>
-            </SaveForm>
-          ),
-          chat: (
+          form: <InjuryForm />,
+          deep: (
             <ChatBox
               module="injury"
               initial={history as any}
               starters={QUICK_QS}
-              placeholder="向 AI 康复师继续提问..."
-              height={420}
+              placeholder="基于你的症状评估继续追问…"
+              height={440}
               intro={{
-                title: "🩺 AI 康复师 · 多轮对话",
-                desc: "描述你的伤病症状，AI 会给出可能原因、应急处理（RICE）、是否需就医、康复训练建议。也可在「填写症状」Tab 用表单快速生成评估。注意：不替代医生诊断。",
+                title: "💬 深度筛查 · 多轮对话",
+                desc: hasContext
+                  ? "已读取你在「填写症状」里的评估，可基于它继续追问康复细节、替代动作、何时复查等。"
+                  : "先在「填写症状」里做一次评估，这里就能基于结果继续深入；也可以直接提问通用伤病问题。注意：不替代医生诊断。",
               }}
             />
           ),
         }}
       </Tabs>
     </div>
-  );
-}
-
-function SelectField({ label, name, options }: { label: string; name: string; options: string[] }) {
-  return (
-    <label className="block">
-      <span className="label">{label}</span>
-      <select className="input" name={name} defaultValue={options[0]}>
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
-      </select>
-    </label>
-  );
-}
-function Slider({ label, name, min, max, defaultValue }: { label: string; name: string; min: number; max: number; defaultValue: number }) {
-  return (
-    <label className="block">
-      <span className="label">{label}</span>
-      <input type="range" name={name} min={min} max={max} defaultValue={defaultValue} className="w-full accent-rose-brand" />
-    </label>
   );
 }

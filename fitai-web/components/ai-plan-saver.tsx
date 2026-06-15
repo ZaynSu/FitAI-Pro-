@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useTransition, type FormEvent } from "react";
 import { savePlanFromAiAction } from "@/app/training/actions";
 
 const WEEKDAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
@@ -30,12 +30,26 @@ export function AiPlanSaver({ aiText, userQuestion, parsed }: {
     return `AI计划_${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}_${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
   });
 
+  const [pending, startTransition] = useTransition();
+  const [saved, setSaved] = useState(false);
+
   const toggleAll = (v: boolean) => {
     const m: Record<string, boolean> = {};
     for (const k of Object.keys(keep)) m[k] = v;
     setKeep(m);
   };
   const keepStr = Object.keys(keep).filter((k) => keep[k]).join(",");
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (pending || saved) return;
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => {
+      Promise.resolve(savePlanFromAiAction(fd))
+        .then(() => setSaved(true))
+        .catch(() => setSaved(false));
+    });
+  };
 
   if (!totalEx) {
     return (
@@ -73,7 +87,7 @@ export function AiPlanSaver({ aiText, userQuestion, parsed }: {
   };
 
   return (
-    <form action={savePlanFromAiAction} className="card space-y-3 border-mint-brand/30">
+    <form onSubmit={handleSubmit} className="card space-y-3 border-mint-brand/30">
       <p className="text-mint-brand font-bold">💾 把最新 AI 计划保存到模板库</p>
 
       <input type="hidden" name="aiText" value={aiText} />
@@ -119,7 +133,15 @@ export function AiPlanSaver({ aiText, userQuestion, parsed }: {
         </div>
       </div>
 
-      <button className="btn-primary w-full">💾 保存为计划模板</button>
+      {saved ? (
+        <div className="w-full text-center py-2.5 rounded-xl border border-mint-brand/50 bg-mint-brand/10 text-mint-brand font-bold">
+          ✅ 已保存到计划库 · 去「📋 计划库」查看
+        </div>
+      ) : (
+        <button className="btn-primary w-full" disabled={pending}>
+          {pending ? "保存中…" : "💾 保存为计划模板"}
+        </button>
+      )}
     </form>
   );
 }

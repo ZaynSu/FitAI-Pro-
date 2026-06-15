@@ -11,12 +11,27 @@ export const MUSCLE_LIST: Muscle[] = [
   "腹", "下背", "臀", "股四", "腘绳", "小腿", "其他",
 ];
 
-/** 各肌群恢复时间 (小时) — 大肌群 48-72h,小肌群 24-48h */
+/** 各肌群【满负荷】恢复时间上限 (小时) — 大肌群 60-72h,小肌群 24-48h。
+ *  实际恢复时间会按本次训练疲劳度在 [下限, 上限] 间缩放,见 predictRecoveryHours。 */
 export const RECOVERY_HOURS: Record<Muscle, number> = {
-  胸: 60, 背: 60, 股四: 60, 腘绳: 60, 臀: 60,
-  肩: 48, 三头: 36, 二头: 36, 前臂: 24, 小腿: 36,
+  胸: 60, 背: 66, 股四: 72, 腘绳: 60, 臀: 60,
+  肩: 48, 三头: 40, 二头: 40, 前臂: 24, 小腿: 36,
   腹: 24, 下背: 48, 其他: 48,
 };
+
+const BIG_MUSCLES: Muscle[] = ["胸", "背", "股四", "腘绳", "臀"];
+
+/**
+ * 按本次训练疲劳度预测恢复时间。
+ * 轻量训练(几组)→ 接近下限;练到力竭/大容量 → 接近上限。
+ * 这样"4 组卧推"不会再报满负荷的 60h,而是约 35-40h。
+ */
+export function predictRecoveryHours(muscle: Muscle, fatigueLevel: number): number {
+  const max = RECOVERY_HOURS[muscle];
+  const min = BIG_MUSCLES.includes(muscle) ? 24 : 12; // 大肌群至少 1 天,小肌群半天
+  const t = Math.max(0, Math.min(10, fatigueLevel)) / 10;
+  return Math.round(min + (max - min) * t);
+}
 
 /** 动作名 → 主要肌群推断(优先级从精确到泛化) */
 const MUSCLE_RULES: { kws: string[]; muscle: Muscle }[] = [
@@ -39,6 +54,20 @@ export function inferMuscleFromName(name: string): Muscle {
     if (r.kws.some((k) => name.includes(k))) return r.muscle;
   }
   return "其他";
+}
+
+// 徒手/自重动作关键词 — 这些动作打卡时不填重量,只记次数/时长
+const BODYWEIGHT_KWS = [
+  "俯卧撑", "平板支撑", "卷腹", "仰卧起坐", "臀桥", "臀冲", "徒手深蹲", "深蹲跳",
+  "登山者", "波比", "引体", "双杠臂屈伸", "悬挂举腿", "悬垂举腿", "山羊挺身",
+  "猫牛", "桥式", "鸽子式", "婴儿式", "下犬", "战士", "树式", "船式", "拉伸",
+  "平板", "支撑", "卷体", "俄罗斯转体",
+];
+
+/** 判断动作是否为徒手/自重(打卡免重量) */
+export function isBodyweight(name: string): boolean {
+  if (!name) return false;
+  return BODYWEIGHT_KWS.some((kw) => name.includes(kw));
 }
 
 /** Epley 公式估算 1RM (用最近一组的真实数据) */
@@ -73,7 +102,11 @@ export interface SessionIntensity {
 
 /** 单次训练:容量+强度+按肌群疲劳 */
 export function computeSessionIntensity(sets: SetInput[], userPR1RM: Record<string, number> = {}): SessionIntensity {
-  const working = sets.filter((s) => (s.done ?? true) && s.weightKg > 0 && s.reps > 0);
+  // 工作组: 完成 + 有次数。徒手动作 weightKg=0 也算(只看次数),负重动作要求 weight>0。
+  const working = sets.filter((s) => {
+    if (!(s.done ?? true) || s.reps <= 0) return false;
+    return s.weightKg > 0 || isBodyweight(s.exerciseName);
+  });
 
   const byMuscle = new Map<Muscle, { volume: number; workingSets: number }>();
   for (const s of working) {
@@ -92,13 +125,17 @@ export function computeSessionIntensity(sets: SetInput[], userPR1RM: Record<stri
   };
 
   const muscleStats: MuscleVolume[] = [...byMuscle.entries()]
-    .map(([m, v]) => ({
-      muscle: m,
-      volume: v.volume,
-      workingSets: v.workingSets,
-      recoveryHours: RECOVERY_HOURS[m],
-      fatigueLevel: Number(fatigueOf(v.workingSets).toFixed(1)),
-    }))
+    .map(([m, v]) => {
+      const fatigueLevel = Number(fatigueOf(v.workingSets).toFixed(1));
+      return {
+        muscle: m,
+        volume: v.volume,
+        workingSets: v.workingSets,
+        // 恢复时间按本次疲劳度动态预测,而非固定满负荷上限
+        recoveryHours: predictRecoveryHours(m, fatigueLevel),
+        fatigueLevel,
+      };
+    })
     .sort((a, b) => b.volume - a.volume);
 
   const totalVolume = working.reduce((acc, s) => acc + s.weightKg * s.reps, 0);

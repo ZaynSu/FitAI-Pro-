@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { saveSessionAction, abandonSessionAction } from "@/app/training/actions";
+import { isBodyweight } from "@/lib/intensity";
 
 interface SetLog { done: boolean; actual_weight: number | string; actual_reps: number | string }
 interface Exercise {
@@ -39,11 +40,15 @@ export function SessionTracker({ session }: { session: any }) {
         <input type="hidden" name="sessionId" value={session.id} />
         {exercises.map((ex, ei) => {
           const exDone = ex.set_logs.filter((s) => s.done).length;
+          const bw = isBodyweight(ex.name); // 徒手动作 → 不填重量
           return (
             <div key={ei} className="card">
-              <div className="font-display text-lg text-slate-100">💪 {ex.name}</div>
+              <div className="font-display text-lg text-slate-100">
+                💪 {ex.name}
+                {bw && <span className="text-xs text-mint-brand ml-2 font-normal">徒手</span>}
+              </div>
               <div className="text-xs text-slate-500">
-                目标:{ex.target_sets} 组 × {ex.target_reps}{ex.target_weight ? ` · ${ex.target_weight}kg` : ""} · 已完成 {exDone}/{ex.set_logs.length}
+                目标:{ex.target_sets} 组 × {ex.target_reps}{!bw && ex.target_weight ? ` · ${ex.target_weight}kg` : ""} · 已完成 {exDone}/{ex.set_logs.length}
               </div>
               <div className="mt-3 space-y-2">
                 {ex.set_logs.map((sl, si) => {
@@ -61,23 +66,42 @@ export function SessionTracker({ session }: { session: any }) {
                         />
                       </label>
                       <div className="col-span-2 text-slate-400">第 {si + 1} 组</div>
-                      <input
-                        name={`w_${ei}_${si}`}
-                        value={String(sl.actual_weight) === "0" ? "" : String(sl.actual_weight)}
-                        onChange={(e) => updateSet(ei, si, { actual_weight: e.target.value })}
-                        className="input col-span-3"
-                        placeholder="重量 (kg)"
-                      />
-                      <input
-                        name={`r_${ei}_${si}`}
-                        value={String(sl.actual_reps) === "0" ? "" : String(sl.actual_reps)}
-                        onChange={(e) => updateSet(ei, si, { actual_reps: e.target.value })}
-                        className="input col-span-3"
-                        placeholder="次数"
-                      />
-                      <div className="col-span-3 text-mint-brand text-xs">
-                        {sl.done && w > 0 && r > 0 ? `✓ ${w * r} kg` : ""}
-                      </div>
+                      {bw ? (
+                        // 徒手: 隐藏重量,重量值固定为 0,只填次数(占更宽)
+                        <>
+                          <input type="hidden" name={`w_${ei}_${si}`} value="0" />
+                          <input
+                            name={`r_${ei}_${si}`}
+                            value={String(sl.actual_reps) === "0" ? "" : String(sl.actual_reps)}
+                            onChange={(e) => updateSet(ei, si, { actual_reps: e.target.value })}
+                            className="input col-span-6"
+                            placeholder="次数 / 秒数"
+                          />
+                          <div className="col-span-3 text-mint-brand text-xs">
+                            {sl.done && r > 0 ? `✓ ${r} 次` : ""}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <input
+                            name={`w_${ei}_${si}`}
+                            value={String(sl.actual_weight) === "0" ? "" : String(sl.actual_weight)}
+                            onChange={(e) => updateSet(ei, si, { actual_weight: e.target.value })}
+                            className="input col-span-3"
+                            placeholder="重量 (kg)"
+                          />
+                          <input
+                            name={`r_${ei}_${si}`}
+                            value={String(sl.actual_reps) === "0" ? "" : String(sl.actual_reps)}
+                            onChange={(e) => updateSet(ei, si, { actual_reps: e.target.value })}
+                            className="input col-span-3"
+                            placeholder="次数"
+                          />
+                          <div className="col-span-3 text-mint-brand text-xs">
+                            {sl.done && w > 0 && r > 0 ? `✓ ${w * r} kg` : ""}
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}

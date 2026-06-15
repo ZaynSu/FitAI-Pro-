@@ -58,7 +58,7 @@ function FeatureIntro({ title, points }: { title: string; points: string[] }) {
   );
 }
 
-export default async function TrainingPage({ searchParams }: { searchParams: { edit?: string; ask?: string } }) {
+export default async function TrainingPage({ searchParams }: { searchParams: { edit?: string; ask?: string; calview?: string; calmonth?: string } }) {
   const profile = await loadProfile();
   const chatHistory = await loadChat("training", 100);
   const plans = await listPlans();
@@ -75,6 +75,17 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
   const weekEndIso = toLocalIso(weekEnd);
   const weekSchedules = await getSchedulesInRange(weekStartIso, weekEndIso);
   const todaySchedules = await getSchedulesByDate(todayIso);
+
+  // 月历视图数据(calview=month 时用)
+  const calView = searchParams.calview === "month" ? "month" : "week";
+  const calMonth = /^\d{4}-\d{2}$/.test(searchParams.calmonth ?? "")
+    ? searchParams.calmonth!
+    : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const [cmY, cmM] = calMonth.split("-").map(Number);
+  const monthFirst = `${calMonth}-01`;
+  const monthLastDay = new Date(cmY, cmM, 0).getDate();
+  const monthLast = `${calMonth}-${String(monthLastDay).padStart(2, "0")}`;
+  const monthSchedules = calView === "month" ? await getSchedulesInRange(monthFirst, monthLast) : [];
   const dueSchedules = await getDueSchedules();
 
   const todaySession = await getTodaySession();
@@ -162,7 +173,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
         {{
           today: <TodayTab session={todaySession} schedules={todaySchedules} plans={plans} weekdayIdx={weekdayIdx} />,
 
-          cal: <CalendarTab plans={plans} weekStart={weekStart} schedules={weekSchedules} defaultTime={defaultTime} profile={profile} />,
+          cal: <CalendarTab plans={plans} weekStart={weekStart} schedules={weekSchedules} defaultTime={defaultTime} profile={profile} calView={calView} calMonth={calMonth} monthSchedules={monthSchedules} cmY={cmY} cmM={cmM} monthLastDay={monthLastDay} />,
 
           plans: <PlansTab plans={plans} editId={searchParams.edit} />,
 
@@ -188,7 +199,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
               <FeatureIntro
                 title="📊 训后 AI 总结报告"
                 points={[
-                  "完成训练后来这里，点「生成 AI 总结」让 DeepSeek 分析本次强度、肌群充分度、下次建议",
+                  "完成训练后来这里，点「生成 AI 总结」让 AI 教练分析本次强度、肌群充分度、下次建议",
                   "下方 3D 人体模型用颜色显示各肌群疲劳度（蓝→黄→红 = 0→10 级），可拖动旋转、悬停看明细",
                   "如果填了「补剂使用清单」，这里会顺带提醒训后该补什么",
                 ]}
@@ -247,7 +258,7 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-slate-300 font-bold">你的训练计划模板</p>
-        <Link href="/training?edit=new" className="btn-primary">➕ 手动新建</Link>
+        <Link href="/training?tab=plans&edit=new" className="btn-primary">➕ 手动新建</Link>
       </div>
 
       {plans.length === 0 ? (
@@ -271,7 +282,7 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Link href={`/training?edit=${p.id}`} className="btn-ghost text-cyan-brand text-xs">✏️ 编辑</Link>
+                <Link href={`/training?tab=plans&edit=${p.id}`} className="btn-ghost text-cyan-brand text-xs">✏️ 编辑</Link>
                 <form action={deletePlanAction}>
                   <input type="hidden" name="id" value={p.id} />
                   <button className="text-rose-brand/80 text-xs">🗑 删除</button>
@@ -285,8 +296,8 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
   );
 }
 
-// ============ Tab 3: 训练日历(周列表视图) ============
-function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any) {
+// ============ Tab 3: 训练日历(周列表 + 月历) ============
+function CalendarTab({ plans, weekStart, schedules, defaultTime, profile, calView, calMonth, monthSchedules, cmY, cmM, monthLastDay }: any) {
   if (!plans.length) {
     return <div className="card text-amber-300">请先创建至少一个计划模板,再来日历安排训练</div>;
   }
@@ -299,6 +310,16 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
   const weeklyPlans = plans.filter((p: any) => p.planType === "weekly");
   return (
     <div className="space-y-4">
+      {/* 周/月视图切换 */}
+      <div className="flex gap-1">
+        <Link href="/training?tab=cal&calview=week" className={`px-4 py-2 rounded-lg text-sm ${calView === "week" ? "bg-cyan-brand/20 text-cyan-brand border border-cyan-brand/40" : "bg-ink-700/40 text-slate-300 border border-ink-600"}`}>📋 周列表</Link>
+        <Link href={`/training?tab=cal&calview=month&calmonth=${calMonth}`} className={`px-4 py-2 rounded-lg text-sm ${calView === "month" ? "bg-cyan-brand/20 text-cyan-brand border border-cyan-brand/40" : "bg-ink-700/40 text-slate-300 border border-ink-600"}`}>🗓️ 月历</Link>
+      </div>
+
+      {calView === "month" && (
+        <MonthView calMonth={calMonth} cmY={cmY} cmM={cmM} monthLastDay={monthLastDay} monthSchedules={monthSchedules} profile={profile} />
+      )}
+
       {/* 顶部:默认时间 + 一键安排 */}
       <div className="card">
         <div className="grid md:grid-cols-3 gap-4 items-end">
@@ -344,8 +365,8 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
         </div>
       </div>
 
-      {/* 周列表 */}
-      {days.map((d) => (
+      {/* 周列表(仅周视图) */}
+      {calView === "week" && days.map((d: any) => (
         <div key={d.iso} className="card">
           <p className={`font-bold text-base ${d.iso === localTodayIso() ? "text-cyan-brand" : "text-slate-300"}`}>
             {d.label} · {toLocalIso(d.day).slice(5)}{d.iso === localTodayIso() ? " · 今天" : ""}
@@ -410,6 +431,71 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile }: any)
         </label>
         <button className="btn-primary md:col-span-3">安排</button>
       </SaveForm>
+    </div>
+  );
+}
+
+// ============ 月历视图(纯展示,安排仍用下方表单) ============
+function MonthView({ calMonth, cmY, cmM, monthLastDay, monthSchedules, profile }: any) {
+  // 按日期聚合
+  const byDate: Record<string, any[]> = {};
+  for (const s of monthSchedules) {
+    (byDate[s.scheduleDate] ??= []).push(s);
+  }
+  // 月首是周几(周一=0)
+  const firstWeekday = (new Date(cmY, cmM - 1, 1).getDay() + 6) % 7;
+  const cells: (number | null)[] = [];
+  for (let i = 0; i < firstWeekday; i++) cells.push(null);
+  for (let d = 1; d <= monthLastDay; d++) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  // 上/下月
+  const prevM = cmM === 1 ? `${cmY - 1}-12` : `${cmY}-${String(cmM - 1).padStart(2, "0")}`;
+  const nextM = cmM === 12 ? `${cmY + 1}-01` : `${cmY}-${String(cmM + 1).padStart(2, "0")}`;
+  const todayIso = localTodayIso();
+
+  const eventLabel = (s: any) => {
+    let di: any = {};
+    try { di = JSON.parse(s.plan.daysData); } catch {}
+    const day = s.plan.planType === "weekly" ? (di[String(s.weekdayIndex ?? 0)] ?? {}) : (di.single ?? {});
+    const isPeriod = (s.notes ?? "").toLowerCase() === "period_rest" && profile?.gender === "女";
+    if (isPeriod) return { txt: "🌸 经期", cls: "text-pink-300 bg-pink-400/10" };
+    if (day.is_rest) return { txt: "💤 休息", cls: "text-slate-400 bg-slate-500/10" };
+    const tag = { pending: "⏰", completed: "✅", skipped: "❌" }[(s.status ?? "pending") as "pending"];
+    return { txt: `${tag}${(day.muscle_group ?? "训练").slice(0, 4)}`, cls: "text-cyan-brand bg-cyan-brand/10" };
+  };
+
+  return (
+    <div className="card">
+      <div className="flex items-center justify-between mb-3">
+        <Link href={`/training?tab=cal&calview=month&calmonth=${prevM}`} className="btn-ghost text-sm px-3 py-1">← 上月</Link>
+        <span className="font-display text-lg text-cyan-brand">{cmY} 年 {cmM} 月</span>
+        <Link href={`/training?tab=cal&calview=month&calmonth=${nextM}`} className="btn-ghost text-sm px-3 py-1">下月 →</Link>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-slate-500 mb-1">
+        {WEEKDAY_NAMES.map((w) => <div key={w}>{w.slice(1)}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {cells.map((d, i) => {
+          if (d === null) return <div key={i} className="aspect-square" />;
+          const iso = `${calMonth}-${String(d).padStart(2, "0")}`;
+          const evs = byDate[iso] ?? [];
+          const isToday = iso === todayIso;
+          return (
+            <div key={i} className={`aspect-square rounded border p-1 overflow-hidden ${isToday ? "border-cyan-brand bg-cyan-brand/5" : "border-ink-600/40"}`}>
+              <div className={`text-[11px] ${isToday ? "text-cyan-brand font-bold" : "text-slate-400"}`}>{d}</div>
+              <div className="space-y-0.5 mt-0.5">
+                {evs.slice(0, 2).map((s: any) => {
+                  const e = eventLabel(s);
+                  return <div key={s.id} className={`text-[9px] leading-tight rounded px-0.5 truncate ${e.cls}`} title={`${s.scheduleTime} ${s.plan.planName}`}>{e.txt}</div>;
+                })}
+                {evs.length > 2 && <div className="text-[9px] text-slate-500">+{evs.length - 2}</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-slate-500 mt-3">📌 月历仅展示,安排训练请用下方「单日安排」或顶部「一键安排」。</p>
     </div>
   );
 }
@@ -642,19 +728,23 @@ function ReportTab({ session, userStackList }: { session: any; userStackList: an
 
       {/* AI 报告 */}
       <section className="card border-mint-brand/30">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="card-title">🤖 AI 总结报告</div>
-          {!report?.summary && (
+        <div className="card-title">🤖 AI 教练总结报告</div>
+        {report?.summary ? (
+          <>
+            <pre className="whitespace-pre-wrap text-slate-200 text-sm leading-relaxed mt-2">{report.summary}</pre>
+            <SaveForm action={generateSessionReportAction} successMsg="✅ 已重新生成" className="mt-3">
+              <input type="hidden" name="sessionId" value={session.id} />
+              <button className="btn-ghost text-xs">🔄 重新生成</button>
+            </SaveForm>
+          </>
+        ) : (
+          <div className="mt-2">
+            <p className="text-slate-400 text-sm mb-3">让 AI 教练分析本次训练的强度、肌群充分度、薄弱环节和下次建议。</p>
             <SaveForm action={generateSessionReportAction} successMsg="✅ 报告已生成">
               <input type="hidden" name="sessionId" value={session.id} />
-              <button className="btn-primary text-xs">生成 AI 总结</button>
+              <button className="btn-primary w-full">✨ 生成 AI 教练总结</button>
             </SaveForm>
-          )}
-        </div>
-        {report?.summary ? (
-          <pre className="whitespace-pre-wrap text-slate-200 text-sm leading-relaxed mt-2">{report.summary}</pre>
-        ) : (
-          <p className="text-slate-400 text-sm mt-2">点击右上按钮调 DeepSeek 生成本次训练的总结(强度/不足/下次建议)</p>
+          </div>
         )}
       </section>
 
