@@ -11,24 +11,26 @@ export const MUSCLE_LIST: Muscle[] = [
   "腹", "下背", "臀", "股四", "腘绳", "小腿", "其他",
 ];
 
-/** 各肌群【满负荷】恢复时间上限 (小时) — 大肌群 60-72h,小肌群 24-48h。
- *  实际恢复时间会按本次训练疲劳度在 [下限, 上限] 间缩放,见 predictRecoveryHours。 */
+/** 各肌群【可再高强度训练】间隔上限 (小时)。
+ *  注意:这不是"完全恢复"(那要更久),而是"恢复到能再次高强度训练"的时间 —
+ *  肌肉蛋白合成 24-48h 达峰,所以大肌群练到力竭也约 2 天即可再练。
+ *  实际值会按本次疲劳度在 [下限, 上限] 间缩放,见 predictRecoveryHours。 */
 export const RECOVERY_HOURS: Record<Muscle, number> = {
-  胸: 60, 背: 66, 股四: 72, 腘绳: 60, 臀: 60,
-  肩: 48, 三头: 40, 二头: 40, 前臂: 24, 小腿: 36,
-  腹: 24, 下背: 48, 其他: 48,
+  胸: 48, 背: 52, 股四: 56, 腘绳: 48, 臀: 44,
+  肩: 36, 三头: 28, 二头: 28, 前臂: 16, 小腿: 28,
+  腹: 18, 下背: 36, 其他: 36,
 };
 
 const BIG_MUSCLES: Muscle[] = ["胸", "背", "股四", "腘绳", "臀"];
 
 /**
- * 按本次训练疲劳度预测恢复时间。
+ * 按本次训练疲劳度预测"下次可高强度训练"的间隔。
  * 轻量训练(几组)→ 接近下限;练到力竭/大容量 → 接近上限。
- * 这样"4 组卧推"不会再报满负荷的 60h,而是约 35-40h。
+ * 例:4 组卧推(疲劳~3.5) → 约 30h;练到力竭(疲劳~8) → 约 42h。
  */
 export function predictRecoveryHours(muscle: Muscle, fatigueLevel: number): number {
   const max = RECOVERY_HOURS[muscle];
-  const min = BIG_MUSCLES.includes(muscle) ? 24 : 12; // 大肌群至少 1 天,小肌群半天
+  const min = BIG_MUSCLES.includes(muscle) ? 20 : 10; // 大肌群最少约 1 天,小肌群约半天
   const t = Math.max(0, Math.min(10, fatigueLevel)) / 10;
   return Math.round(min + (max - min) * t);
 }

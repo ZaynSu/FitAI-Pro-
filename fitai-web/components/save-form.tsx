@@ -9,6 +9,8 @@ interface SaveFormProps {
   className?: string;
   /** 提交后是否清空表单(默认 false 保留填的值) */
   resetOnSuccess?: boolean;
+  /** 保存成功回调(给 CollapsibleSection 收起表单用) */
+  onSuccess?: () => void;
 }
 
 /**
@@ -23,6 +25,7 @@ export function SaveForm({
   successMsg = "✅ 已保存",
   className,
   resetOnSuccess = false,
+  onSuccess,
 }: SaveFormProps) {
   const [pending, startTransition] = useTransition();
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
@@ -39,6 +42,7 @@ export function SaveForm({
           setToast({ type: "ok", msg: successMsg });
           if (resetOnSuccess) form.reset();
           setTimeout(() => setToast(null), 2500);
+          onSuccess?.();
         })
         .catch((err: any) => {
           setToast({ type: "err", msg: `❌ ${err?.message ?? "保存失败"}` });

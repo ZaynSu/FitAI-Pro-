@@ -111,15 +111,17 @@ export async function markScheduleNotified(id: number) {
   return prisma.schedule.update({ where: { id }, data: { notifyStatus: "notified" } });
 }
 
-/** get_due_schedules — 今天到时间但还没通知的待训练 */
+/** get_due_schedules — 今天接近/到点(提前 30 分钟内)且还没处理的待训练 */
 export async function getDueSchedules() {
   const today = localTodayIso();
-  const now = new Date().toTimeString().slice(0, 5);
+  // 提前 30 分钟就开始提醒("接近"训练时间)
+  const d = new Date(Date.now() + 30 * 60000);
+  const cutoff = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   return prisma.schedule.findMany({
     where: {
       userId: DEFAULT_USER_ID,
       scheduleDate: today,
-      scheduleTime: { lte: now },
+      scheduleTime: { lte: cutoff },
       status: "pending",
       notifyStatus: "none",
     },

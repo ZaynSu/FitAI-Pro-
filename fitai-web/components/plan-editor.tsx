@@ -129,12 +129,22 @@ function ExerciseRowEditorWrapper({ exes, onChange }: { exes: EditExercise[]; on
   return (
     <div className="space-y-2">
       {exes.length === 0 && <div className="text-slate-500 text-xs">还没有动作,点下方添加</div>}
+      {/* 列头标签 — 明确每列填什么 */}
+      {exes.length > 0 && (
+        <div className="grid grid-cols-12 gap-1 text-[10px] text-slate-500 px-1">
+          <span className="col-span-5">动作名</span>
+          <span className="col-span-2 text-center">组数</span>
+          <span className="col-span-2 text-center">次数</span>
+          <span className="col-span-2 text-center">重量kg</span>
+          <span className="col-span-1" />
+        </div>
+      )}
       {exes.map((ex, i) => (
         <div key={i} className="grid grid-cols-12 gap-1 items-center">
-          <input className="input col-span-5" value={ex.name} onChange={(e) => update(i, { name: e.target.value })} placeholder="动作名" />
-          <input className="input col-span-2" type="number" value={ex.sets} onChange={(e) => update(i, { sets: Number(e.target.value) || 1 })} min={1} max={20} />
-          <input className="input col-span-2" value={ex.reps} onChange={(e) => update(i, { reps: e.target.value })} placeholder="次" />
-          <input className="input col-span-2" value={ex.weight ?? ""} onChange={(e) => update(i, { weight: e.target.value })} placeholder="kg" />
+          <input className="input col-span-5" value={ex.name} onChange={(e) => update(i, { name: e.target.value })} placeholder="如 高位下拉" />
+          <input className="input col-span-2 text-center" type="number" value={ex.sets} onChange={(e) => update(i, { sets: Number(e.target.value) || 1 })} min={1} max={20} placeholder="组" />
+          <input className="input col-span-2 text-center" value={ex.reps} onChange={(e) => update(i, { reps: e.target.value })} placeholder="如 8-12" />
+          <input className="input col-span-2 text-center" value={ex.weight ?? ""} onChange={(e) => update(i, { weight: e.target.value })} placeholder="选填" />
           <button type="button" onClick={() => remove(i)} className="text-rose-brand text-sm col-span-1">✕</button>
         </div>
       ))}

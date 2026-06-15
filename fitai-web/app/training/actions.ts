@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import {
   savePlan, savePlanFromParsed, deletePlan, updatePlan,
   addSchedule, deleteSchedule, updateScheduleStatus, updateScheduleTime, markScheduleNotified,
@@ -352,6 +353,8 @@ export async function saveSessionAction(formData: FormData) {
   }
   revalidatePath("/training");
   revalidatePath("/");
+  // 完成训练 → 直接跳到训后总结 tab(redirect 必须在 try/catch 外,它会抛 NEXT_REDIRECT)
+  if (finish) redirect("/training?tab=report");
 }
 
 export async function abandonSessionAction(formData: FormData) {

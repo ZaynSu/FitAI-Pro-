@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { loadProfile } from "@/lib/profile";
 import { listSessions, getTodaySession, getSchedulesByDate, resolveDayInfoSync } from "@/lib/sessions";
+import { getDueSchedules } from "@/lib/plans";
 import { isNearPeriod } from "@/lib/period";
 import { isConfigured as aiConfigured } from "@/lib/deepseek";
 import { toLocalIso } from "@/lib/dates";
+import { TrainingReminders } from "@/components/training-reminder";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,7 @@ export default async function HomePage() {
 
   const inProgress = profile ? await getTodaySession() : null;
   const todaySchedules = profile ? await getSchedulesByDate(todayIso) : [];
+  const dueSchedules = profile ? await getDueSchedules() : [];
 
   let periodStatus: string | null = null;
   if (profile?.gender === "女") {
@@ -91,6 +94,9 @@ export default async function HomePage() {
           没有 key 时所有 AI 功能会走降级文案。
         </section>
       )}
+
+      {/* 训练提醒(接近/到点) */}
+      <TrainingReminders dueSchedules={dueSchedules} gender={profile?.gender} />
 
       {/* 经期关怀 */}
       {periodStatus && <PeriodCard status={periodStatus} />}

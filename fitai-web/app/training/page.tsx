@@ -9,11 +9,11 @@ import { parseAiPlanSmart } from "@/lib/plan-parser";
 import { getNutritionAdvice, progressiveOverloadTip, checkInjuryRisk } from "@/lib/nutrition";
 import { recommendEquipmentFromNotes, EQUIPMENT_CATEGORIES } from "@/lib/equipment-data";
 import { Tabs } from "@/components/tabs";
-import { ChatBox } from "@/components/chat-box";
-import { AiPlanSaver } from "@/components/ai-plan-saver";
+import { CoachPlanChat } from "@/components/coach-plan-chat";
 import { PlanEditor } from "@/components/plan-editor";
 import { SessionTracker } from "@/components/session-tracker";
 import { PeriodDecisionCard } from "@/components/period-decision";
+import { TrainingReminders } from "@/components/training-reminder";
 import { toLocalIso, localTodayIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
 import { Anatomy3D } from "@/components/anatomy3d";
@@ -125,38 +125,7 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
       )}
 
       {/* 到期日程提醒 */}
-      {dueSchedules.map((s) => {
-        const di = JSON.parse(s.plan?.daysData ?? "{}");
-        const day = s.plan?.planType === "weekly" ? di[String(s.weekdayIndex ?? 0)] : di.single;
-        if (day?.is_rest) return null;
-        return (
-          <div key={s.id} className="rounded-xl border-2 border-cyan-brand bg-gradient-to-r from-cyan-brand/15 to-violet-brand/15 p-4">
-            <div className="text-xs text-slate-400 tracking-widest">⏰ 训练提醒</div>
-            <div className="text-cyan-brand font-bold text-xl mt-1">
-              {s.plan?.planName} · {s.scheduleTime}
-            </div>
-            <div className="text-slate-300 text-sm mt-1">
-              今天练:<span className="pill bg-mint-brand/15 border border-mint-brand/30 text-mint-brand text-xs ml-1">{day?.muscle_group ?? "训练"}</span> · 该开始训练了!
-            </div>
-            <div className="grid grid-cols-3 gap-2 mt-3">
-              <form action={startFromScheduleAction}>
-                <input type="hidden" name="scheduleId" value={s.id} />
-                <button className="btn-primary w-full">✅ 开始训练</button>
-              </form>
-              <form action={delayScheduleAction}>
-                <input type="hidden" name="id" value={s.id} />
-                <input type="hidden" name="minutes" value="30" />
-                <button className="btn-ghost w-full">⏰ 推迟30分钟</button>
-              </form>
-              <form action={updateScheduleStatusAction}>
-                <input type="hidden" name="id" value={s.id} />
-                <input type="hidden" name="status" value="skipped" />
-                <button className="btn-ghost w-full text-rose-brand/80">❌ 跳过</button>
-              </form>
-            </div>
-          </div>
-        );
-      })}
+      <TrainingReminders dueSchedules={dueSchedules} gender={profile?.gender} />
 
       <Tabs
         defaultValue="today"
@@ -178,20 +147,11 @@ export default async function TrainingPage({ searchParams }: { searchParams: { e
           plans: <PlansTab plans={plans} editId={searchParams.edit} />,
 
           ai: (
-            <div className="space-y-4">
-              <ChatBox
-                module="training"
-                initial={chatHistory as any}
-                starters={PLAN_QS}
-                placeholder="例如：我是新手，每周练3天，目标增肌"
-                height={440}
-                intro={{
-                  title: "🤖 AI 私人教练 · 流式对话",
-                  desc: "已自动记住你的档案 / PR / 在用补剂 / 伤病史，可问训练计划、动作要点、增肌减脂、突破瓶颈等任何问题。当回复里含完整训练计划时，下方会出现「保存为计划模板」按钮一键存进计划库。",
-                }}
-              />
-              {parsedLatest && <AiPlanSaver aiText={lastAssistantText} userQuestion={lastUserQ} parsed={parsedLatest} />}
-            </div>
+            <CoachPlanChat
+              initial={chatHistory as any}
+              starters={PLAN_QS}
+              initialLatest={parsedLatest && lastAssistantText ? { aiText: lastAssistantText, userText: lastUserQ } : null}
+            />
           ),
 
           report: (
@@ -846,18 +806,18 @@ function ChartTab({ sessions }: { sessions: any[] }) {
       {trainedMuscles.length > 0 && (
         <section className="card">
           <div className="card-title mb-2">⚡ 力量训练强度模型(容量 × 强度 × 频率)</div>
-          <p className="text-xs text-slate-500 mb-3">基于过去 7 天每肌群训练频次,推算下一次最早可训练时间</p>
+          <p className="text-xs text-slate-500 mb-3">基于过去 7 天每肌群训练频次,推算"可再高强度训练"的建议间隔</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
             {trainedMuscles.map((m) => {
               const freq = weeklyFreq[m];
-              const recHrs = RECOVERY_HOURS[m];
-              const overTrain = freq > Math.floor(168 / recHrs);
+              const recHrs = RECOVERY_HOURS[m]; // 满负荷间隔上限
+              const overTrain = freq > Math.floor(168 / recHrs) + 1;
               return (
                 <div key={m} className="rounded p-2 border border-ink-600 bg-ink-900/40">
                   <div className={`font-bold ${overTrain ? "text-rose-brand" : "text-cyan-brand"}`}>{m}</div>
-                  <div className="text-slate-300">本周 {freq} 次 · 恢复 ~{recHrs}h</div>
+                  <div className="text-slate-300">本周 {freq} 次 · 建议间隔 ~{recHrs}h</div>
                   <div className={overTrain ? "text-rose-brand" : "text-mint-brand"}>
-                    {overTrain ? "⚠️ 可能过载" : "✅ 频率合理"}
+                    {overTrain ? "⚠️ 频率偏高" : "✅ 频率合理"}
                   </div>
                 </div>
               );
@@ -870,18 +830,20 @@ function ChartTab({ sessions }: { sessions: any[] }) {
         <p className="text-slate-200 font-bold mb-3">📈 每次训练总容量</p>
         <div className="flex items-end gap-1 h-56 px-2 border-l border-b border-ink-600">
           {chartData.map((d, i) => {
-            const h = (d.volume / maxV) * 100;
+            const h = Math.max(4, (d.volume / maxV) * 100); // 至少 4% 高度可见
             return (
-              <div key={i} className="flex-1 flex flex-col items-center group" title={`${d.date} · ${d.name} · ${d.volume} kg`}>
+              <div key={i} className="flex-1 flex flex-col justify-end items-center group h-full" title={`${d.date} · ${d.name} · ${d.volume} kg`}>
+                <span className="text-[9px] text-slate-500 mb-0.5 opacity-0 group-hover:opacity-100 transition">{d.volume}</span>
                 <div
                   className="w-full bg-gradient-to-t from-cyan-brand/40 to-mint-brand/80 rounded-t hover:from-cyan-brand hover:to-mint-brand transition"
-                  style={{ height: `${h}%`, minHeight: 2 }}
+                  style={{ height: `${h}%`, minHeight: 4 }}
                 />
+                <span className="text-[8px] text-slate-600 mt-0.5">{d.date.slice(5)}</span>
               </div>
             );
           })}
         </div>
-        <p className="text-xs text-slate-500 mt-3 text-right">峰值 {maxV} kg</p>
+        <p className="text-xs text-slate-500 mt-3 text-right">峰值 {maxV} kg · 共 {chartData.length} 次</p>
       </section>
 
       <section className="card">

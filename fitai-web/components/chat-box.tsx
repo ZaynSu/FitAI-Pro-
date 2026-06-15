@@ -11,6 +11,7 @@ export function ChatBox({
   placeholder,
   height = 460,
   intro,
+  onResponse,
 }: {
   module: string;
   initial: Msg[];
@@ -19,6 +20,8 @@ export function ChatBox({
   height?: number;
   /** 功能说明 — 空对话时作为引导 banner 显示 */
   intro?: { title: string; desc: string };
+  /** 流式完成后回调(最新一轮用户提问 + AI 回复) — 给训练页即时解析计划用 */
+  onResponse?: (assistantText: string, userText: string) => void;
 }) {
   const [messages, setMessages] = useState<Msg[]>(initial);
   const [input, setInput] = useState("");
@@ -52,6 +55,8 @@ export function ChatBox({
         acc += dec.decode(value, { stream: true });
         setMessages([...next, { role: "assistant", content: acc }]);
       }
+      // 流式完成 → 通知父组件最新一轮(用于训练页即时解析计划)
+      if (acc) onResponse?.(acc, content);
     } catch (e: any) {
       setMessages([...next, { role: "assistant", content: `[请求失败] ${e.message}` }]);
     } finally {

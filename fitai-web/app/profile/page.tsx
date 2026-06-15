@@ -9,6 +9,7 @@ import {
 import { ConfirmButton } from "@/components/confirm-button";
 import { Tabs } from "@/components/tabs";
 import { SaveForm } from "@/components/save-form";
+import { CollapsibleSection } from "@/components/collapsible-section";
 import { localTodayIso, toLocalIso, localDateBefore } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -46,8 +47,12 @@ export default async function ProfilePage() {
       </header>
 
       {/* ===== 基础档案 ===== */}
-      <div className="grid lg:grid-cols-5 gap-6">
-        <SaveForm action={saveProfileAction} successMsg="✅ 基础档案已保存" className="lg:col-span-3 space-y-4">
+      <CollapsibleSection
+        title="用户档案"
+        hasData={!!existing}
+        summary={existing ? `${existing.name} · ${existing.age ?? "—"}岁/${existing.gender ?? "—"} · ${existing.height ?? "—"}cm/${existing.weight ?? "—"}kg · ${existing.goal ?? "—"} · ${existing.fitnessLevel ?? "—"}` : ""}
+      >
+        <SaveForm action={saveProfileAction} successMsg="✅ 基础档案已保存" className="card space-y-4">
           <SectionLabel>基本信息</SectionLabel>
           <div className="grid grid-cols-2 gap-3">
             <Field label="姓名" name="name" defaultValue={existing?.name ?? ""} required />
@@ -76,30 +81,9 @@ export default async function ProfilePage() {
 
           <button className="btn-primary w-full" type="submit">💾 保存基本档案</button>
         </SaveForm>
+      </CollapsibleSection>
 
-        {/* 预览侧栏 */}
-        <aside className="lg:col-span-2">
-          <SectionLabel>当前档案预览</SectionLabel>
-          {existing ? (
-            <div className="rounded-xl border border-ink-600 bg-ink-700/60 p-5">
-              <PreviewRow k="姓名" v={existing.name} />
-              <PreviewRow k="年龄/性别" v={`${existing.age ?? "—"}岁 / ${existing.gender ?? "—"}`} />
-              <PreviewRow k="身高/体重" v={`${existing.height ?? "—"}cm / ${existing.weight ?? "—"}kg`} />
-              {bmi !== null && <PreviewRow k="BMI" v={bmi.toFixed(1)} />}
-              <PreviewRow k="目标" v={existing.goal ?? "—"} />
-              <PreviewRow k="训练水平" v={existing.fitnessLevel ?? "—"} />
-              <PreviewRow k="健康状况" v={existing.healthConditions ?? "—"} />
-              <PreviewRow k="饮食限制" v={existing.dietaryRestrictions ?? "—"} last />
-            </div>
-          ) : (
-            <div className="text-slate-500 text-sm text-center py-12 border border-dashed border-ink-600 rounded-xl">
-              尚未保存档案
-            </div>
-          )}
-        </aside>
-      </div>
-
-      {/* ===== 进阶档案 (始终可见) ===== */}
+      {/* ===== 进阶档案 ===== */}
       <>
         <hr className="border-ink-600" />
         <section>
@@ -232,23 +216,30 @@ function CycleSettings({ cycle }: { cycle: any }) {
   const todayIso = localTodayIso();
   const defaultLast = cycle?.lastStartDate ?? localDateBefore(14);
 
+  const hasCycle = !!cycle?.lastStartDate;
   return (
     <div className="space-y-3">
-      <SaveForm action={saveCycleAction} successMsg="✅ 经期设置已保存" className="space-y-3">
-        <div className="grid md:grid-cols-2 gap-3">
-          <Field label="上次月经开始日期" name="lastStartDate" type="date" defaultValue={defaultLast} max={todayIso} required />
-          <Field label="平均周期长度 (天)" name="cycleLength" type="number" min={21} max={45} defaultValue={cycle?.cycleLength ?? 28} hint="正常范围 21-35 天，平均 28 天" />
-        </div>
-        <div className="grid md:grid-cols-2 gap-3">
-          <Field label="平均月经持续天数" name="periodLength" type="number" min={2} max={10} defaultValue={cycle?.periodLength ?? 5} hint="正常范围 3-7 天" />
-          <label className="flex items-center gap-2 text-sm text-slate-300 self-end pb-2">
-            <input type="checkbox" name="autoAvoid" defaultChecked={(cycle?.autoAvoid ?? 1) === 1} className="accent-pink-400 w-5 h-5" />
-            一键安排训练时自动避开经期
-          </label>
-        </div>
-        <Textarea label="备注" name="cycleNotes" defaultValue={cycle?.notes ?? ""} rows={2} />
-        <button className="btn-primary w-full">💾 保存经期设置</button>
-      </SaveForm>
+      <CollapsibleSection
+        title="经期设置"
+        hasData={hasCycle}
+        summary={hasCycle ? `周期 ${cycle.cycleLength ?? 28} 天 · 经期 ${cycle.periodLength ?? 5} 天 · 上次 ${cycle.lastStartDate}${cycle.autoAvoid ? " · 自动避开" : ""}` : ""}
+      >
+        <SaveForm action={saveCycleAction} successMsg="✅ 经期设置已保存" className="card space-y-3">
+          <div className="grid md:grid-cols-2 gap-3">
+            <Field label="上次月经开始日期" name="lastStartDate" type="date" defaultValue={defaultLast} max={todayIso} required />
+            <Field label="平均周期长度 (天)" name="cycleLength" type="number" min={21} max={45} defaultValue={cycle?.cycleLength ?? 28} hint="正常范围 21-35 天，平均 28 天" />
+          </div>
+          <div className="grid md:grid-cols-2 gap-3">
+            <Field label="平均月经持续天数" name="periodLength" type="number" min={2} max={10} defaultValue={cycle?.periodLength ?? 5} hint="正常范围 3-7 天" />
+            <label className="flex items-center gap-2 text-sm text-slate-300 self-end pb-2">
+              <input type="checkbox" name="autoAvoid" defaultChecked={(cycle?.autoAvoid ?? 1) === 1} className="accent-pink-400 w-5 h-5" />
+              一键安排训练时自动避开经期
+            </label>
+          </div>
+          <Textarea label="备注" name="cycleNotes" defaultValue={cycle?.notes ?? ""} rows={2} />
+          <button className="btn-primary w-full">💾 保存经期设置</button>
+        </SaveForm>
+      </CollapsibleSection>
       <ConfirmButton action={deleteCycleAction} confirmLabel="再次点击清空全部经期数据" successMsg="🗑️ 经期数据已清空">
         🗑️ 清除所有经期数据
       </ConfirmButton>

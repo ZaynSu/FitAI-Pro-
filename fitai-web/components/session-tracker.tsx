@@ -50,7 +50,20 @@ export function SessionTracker({ session }: { session: any }) {
               <div className="text-xs text-slate-500">
                 目标:{ex.target_sets} 组 × {ex.target_reps}{!bw && ex.target_weight ? ` · ${ex.target_weight}kg` : ""} · 已完成 {exDone}/{ex.set_logs.length}
               </div>
-              <div className="mt-3 space-y-2">
+              {/* 列头引导 */}
+              <div className="grid grid-cols-12 gap-2 text-[10px] text-slate-500 mt-2 px-1">
+                <span className="col-span-1 text-center">完成</span>
+                <span className="col-span-2">组次</span>
+                {bw ? (
+                  <span className="col-span-6">次数 / 秒数</span>
+                ) : (
+                  <>
+                    <span className="col-span-3">重量(kg)</span>
+                    <span className="col-span-3">次数</span>
+                  </>
+                )}
+              </div>
+              <div className="mt-1 space-y-2">
                 {ex.set_logs.map((sl, si) => {
                   const w = Number(sl.actual_weight) || 0;
                   const r = Number(sl.actual_reps) || 0;
