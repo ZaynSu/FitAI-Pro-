@@ -16,12 +16,14 @@ export function CollapsibleSection({
   hasData,
   children,
   reopenLabel = "重新填写",
+  savedPrefix = "已填写",
 }: {
   title: string;              // 如 "用户档案"
-  summary: ReactNode;         // 收起时显示的摘要(如 "张三 · 25岁 · 增肌")
+  summary?: ReactNode;        // 收起时显示的摘要(如 "张三 · 25岁 · 增肌"),可选
   hasData: boolean;           // 是否已有保存的数据
   children: ReactElement;     // 唯一 child: 一个 SaveForm
   reopenLabel?: string;
+  savedPrefix?: string;       // "已填写" / "已提交" 等
 }) {
   // 初始: 有数据 → 收起; 无数据 → 展开
   const [open, setOpen] = useState(!hasData);
@@ -34,8 +36,8 @@ export function CollapsibleSection({
     return (
       <div className="card flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-mint-brand font-bold text-sm">✅ 已填写{title}</div>
-          <div className="text-slate-400 text-xs mt-1 truncate">{summary}</div>
+          <div className="text-mint-brand font-bold text-sm">✅ {savedPrefix}{title}</div>
+          {summary && <div className="text-slate-400 text-xs mt-1 truncate">{summary}</div>}
         </div>
         <button
           type="button"

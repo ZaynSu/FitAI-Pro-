@@ -15,6 +15,7 @@ import { ChatBox } from "@/components/chat-box";
 import { rateEquipmentAction, addJournalAction, deleteJournalAction } from "./actions";
 import { toLocalIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
+import { CollapsibleSection } from "@/components/collapsible-section";
 
 export const dynamic = "force-dynamic";
 
@@ -350,6 +351,7 @@ async function Detail({ productName, category, fromTab, fromCat }: { productName
       </header>
 
       {/* 评分 */}
+      <CollapsibleSection title="评分" hasData={!!rating} savedPrefix={rating ? "已评分 · " : "已提交"} summary={rating ? "点重新填写可改分" : ""} reopenLabel="修改评分">
       <SaveForm action={rateEquipmentAction} successMsg="✅ 评分已保存" className="card space-y-3">
         <input type="hidden" name="productName" value={productName} />
         <input type="hidden" name="category" value={category} />
@@ -372,8 +374,10 @@ async function Detail({ productName, category, fromTab, fromCat }: { productName
         </label>
         <button className="btn-primary w-full md:w-auto">💾 保存评分</button>
       </SaveForm>
+      </CollapsibleSection>
 
       {/* 写日记 */}
+      <CollapsibleSection title="评测日记" hasData={false} savedPrefix="已添加" reopenLabel="再写一条">
       <SaveForm action={addJournalAction} successMsg="✅ 评测已添加" resetOnSuccess className="card space-y-3">
         <input type="hidden" name="productName" value={productName} />
         <input type="hidden" name="category" value={category} />
@@ -394,6 +398,7 @@ async function Detail({ productName, category, fromTab, fromCat }: { productName
           <button className="btn-primary self-end">➕ 添加评测</button>
         </div>
       </SaveForm>
+      </CollapsibleSection>
 
       {/* 日记列表 */}
       {journals.length > 0 ? (

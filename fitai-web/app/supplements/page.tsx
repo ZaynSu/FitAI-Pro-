@@ -16,6 +16,7 @@ import { getPendingProducts, getActiveStack } from "@/lib/supplements";
 import { getCategories as getSuppCats } from "@/lib/supplement-data";
 import { localTodayIso, toLocalIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
+import { CollapsibleSection } from "@/components/collapsible-section";
 
 export const dynamic = "force-dynamic";
 
@@ -276,6 +277,7 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
     <div className="space-y-5">
       <p className="text-slate-300 font-bold">没找到你在用的补剂?提交它!通过审核后将进入产品库</p>
 
+      <CollapsibleSection title="提交新产品" hasData={false} savedPrefix="已提交" reopenLabel="再提交一个">
       <SaveForm action={submitProductAction} successMsg="✅ 产品已提交,等待审核" resetOnSuccess className="card space-y-4">
         {/* 品牌选择 — 单选切换 */}
         <p className="text-slate-200 font-bold text-sm">1. 品牌信息</p>
@@ -332,6 +334,7 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
         <label className="block"><span className="label">提交人昵称</span><input className="input" name="submitter" defaultValue={submitter} /></label>
         <button className="btn-primary w-full">📤 提交产品(等待审核)</button>
       </SaveForm>
+      </CollapsibleSection>
 
       {/* 待审核 */}
       {pending.length > 0 && (
@@ -361,6 +364,7 @@ async function SubmitProductForm({ allBrands, submitter }: { allBrands: any[]; s
 async function RatingForm({ allCats, userName }: { allCats: string[]; userName: string }) {
   const products = await getProductsByCategory(allCats[0]);
   return (
+    <CollapsibleSection title="评分" hasData={false} savedPrefix="已提交" reopenLabel="再评一个">
     <SaveForm action={submitRatingAction} successMsg="🎉 评价已提交,感谢分享" resetOnSuccess className="card space-y-4">
       <p className="text-slate-300 font-bold">分享你的真实使用体验,帮助其他用户</p>
       <label className="block">
@@ -398,6 +402,7 @@ async function RatingForm({ allCats, userName }: { allCats: string[]; userName: 
       </label>
       <button className="btn-primary w-full">✅ 提交评价</button>
     </SaveForm>
+    </CollapsibleSection>
   );
 }
 

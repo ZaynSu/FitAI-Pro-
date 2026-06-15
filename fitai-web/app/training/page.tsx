@@ -10,7 +10,7 @@ import { getNutritionAdvice, progressiveOverloadTip, checkInjuryRisk } from "@/l
 import { recommendEquipmentFromNotes, EQUIPMENT_CATEGORIES } from "@/lib/equipment-data";
 import { Tabs } from "@/components/tabs";
 import { CoachPlanChat } from "@/components/coach-plan-chat";
-import { PlanEditor } from "@/components/plan-editor";
+import { PlanEditCard } from "@/components/plan-edit-card";
 import { SessionTracker } from "@/components/session-tracker";
 import { PeriodDecisionCard } from "@/components/period-decision";
 import { TrainingReminders } from "@/components/training-reminder";
@@ -18,6 +18,7 @@ import { toLocalIso, localTodayIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
 import { Anatomy3D } from "@/components/anatomy3d";
 import { computeSessionIntensity, computeWeeklyFrequency, fatigueColor, MUSCLE_LIST, type Muscle, RECOVERY_HOURS } from "@/lib/intensity";
+import { MuscleVolumeChart } from "@/components/muscle-volume-chart";
 import { getActiveStack } from "@/lib/supplements";
 import { generateSessionReportAction } from "./actions";
 import {
@@ -196,22 +197,7 @@ function PlansTab({ plans, editId }: { plans: any[]; editId?: string }) {
   if (editId) {
     let daysObj: any = {};
     try { daysObj = editing ? JSON.parse(editing.daysData) : {}; } catch {}
-    return (
-      <SaveForm action={isNew ? createManualPlanAction : updatePlanAction} successMsg={isNew ? "✅ 计划已创建" : "✅ 计划已更新"} className="card space-y-4">
-        {!isNew && <input type="hidden" name="id" value={editing.id} />}
-        <p className="text-cyan-brand font-bold text-lg">{isNew ? "✨ 新建计划" : "✏️ 编辑计划"}</p>
-        <PlanEditor
-          initialName={editing?.planName ?? ""}
-          initialDesc={editing?.description ?? ""}
-          initialType={editing?.planType ?? "single"}
-          initialDays={daysObj}
-        />
-        <div className="grid grid-cols-2 gap-3">
-          <button className="btn-primary">💾 保存</button>
-          <Link href="/training?tab=plans" className="btn-ghost text-center">取消</Link>
-        </div>
-      </SaveForm>
-    );
+    return <PlanEditCard isNew={isNew} editing={editing} daysObj={daysObj} />;
   }
 
   return (
@@ -767,13 +753,35 @@ function ChartTab({ sessions }: { sessions: any[] }) {
   const weeklyFreq = computeWeeklyFrequency(sessions, 7);
   const trainedMuscles = MUSCLE_LIST.filter((m) => weeklyFreq[m] > 0);
 
-  // 折线图数据
-  const chartData = sessions.slice(0, 30).reverse().map((s) => ({
-    date: s.sessionDate,
-    volume: Math.round(s.totalVolume ?? 0),
-    name: s.planName ?? "训练",
-  }));
-  const maxV = Math.max(...chartData.map((d) => d.volume), 1);
+  // 按部位分色折线图数据 — 每肌群每次容量(同部位跨次对比才有意义)
+  const recentSessions = sessions.slice(0, 14).reverse(); // 最近 14 次,旧→新
+  const chartDates = recentSessions.map((s: any) => s.sessionDate);
+  // muscle -> {date -> volume}
+  const muscleVolByDate = new Map<Muscle, Map<string, number>>();
+  for (const s of recentSessions) {
+    let exs: any[] = [];
+    try { exs = JSON.parse(s.exercisesData); } catch {}
+    const sets = exs.flatMap((ex: any) =>
+      (ex.set_logs ?? []).filter((sl: any) => sl.done).map((sl: any) => ({
+        exerciseName: ex.name,
+        weightKg: Number(sl.actual_weight) || 0,
+        reps: Number(sl.actual_reps) || 0,
+      }))
+    );
+    const intensity = computeSessionIntensity(sets);
+    for (const ms of intensity.muscleStats) {
+      if (!muscleVolByDate.has(ms.muscle)) muscleVolByDate.set(ms.muscle, new Map());
+      muscleVolByDate.get(ms.muscle)!.set(s.sessionDate, Math.round(ms.volume));
+    }
+  }
+  // 转成 series — 只保留至少出现 1 次的肌群,按出现次数排序
+  const muscleSeries = [...muscleVolByDate.entries()]
+    .map(([muscle, dateMap]) => ({
+      muscle,
+      points: chartDates.filter((d) => dateMap.has(d)).map((d) => ({ date: d, volume: dateMap.get(d)! })),
+    }))
+    .filter((s) => s.points.length > 0)
+    .sort((a, b) => b.points.length - a.points.length);
 
   // PR 记录
   const prRecords: Record<string, { weight: number; reps: number; date: string }> = {};
@@ -827,23 +835,9 @@ function ChartTab({ sessions }: { sessions: any[] }) {
       )}
 
       <section className="card">
-        <p className="text-slate-200 font-bold mb-3">📈 每次训练总容量</p>
-        <div className="flex items-end gap-1 h-56 px-2 border-l border-b border-ink-600">
-          {chartData.map((d, i) => {
-            const h = Math.max(4, (d.volume / maxV) * 100); // 至少 4% 高度可见
-            return (
-              <div key={i} className="flex-1 flex flex-col justify-end items-center group h-full" title={`${d.date} · ${d.name} · ${d.volume} kg`}>
-                <span className="text-[9px] text-slate-500 mb-0.5 opacity-0 group-hover:opacity-100 transition">{d.volume}</span>
-                <div
-                  className="w-full bg-gradient-to-t from-cyan-brand/40 to-mint-brand/80 rounded-t hover:from-cyan-brand hover:to-mint-brand transition"
-                  style={{ height: `${h}%`, minHeight: 4 }}
-                />
-                <span className="text-[8px] text-slate-600 mt-0.5">{d.date.slice(5)}</span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-xs text-slate-500 mt-3 text-right">峰值 {maxV} kg · 共 {chartData.length} 次</p>
+        <p className="text-slate-200 font-bold mb-1">📈 各部位容量趋势</p>
+        <p className="text-xs text-slate-500 mb-3">每个部位一条线 · 同部位跨次对比才能看出进步</p>
+        <MuscleVolumeChart series={muscleSeries} dates={chartDates} />
       </section>
 
       <section className="card">
