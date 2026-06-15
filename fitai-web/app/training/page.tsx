@@ -500,7 +500,8 @@ function AdviceTab({ targetSession, sessions, profile, userStackList }: any) {
   if (!targetSession) {
     return <div className="card text-slate-400 text-sm">还没有完成的训练。完成一次训练后会自动在这里显示个性化建议</div>;
   }
-  const exData = JSON.parse(targetSession.exercisesData ?? "[]");
+  let exData: any[] = [];
+  try { exData = JSON.parse(targetSession.exercisesData ?? "[]"); } catch { exData = []; }
   const sessionsParsed = sessions.map((s: any) => ({
     ...s,
     exercises_data: (() => { try { return JSON.parse(s.exercisesData); } catch { return []; } })(),
@@ -661,12 +662,17 @@ function ReportTab({ session, userStackList }: { session: any; userStackList: an
       <section className="card p-0 overflow-hidden">
         <div className="px-4 pt-4">
           <div className="card-title">🧬 各肌群激活与疲劳</div>
-          <p className="text-xs text-slate-500 mt-1">拖动旋转 · 鼠标悬停查看明细 · 0-10 级颜色 vs 时间</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {intensity.muscleStats.length === 0
+              ? "本次没有已完成(打勾)的工作组,肌肉显示为灰色。打卡时勾选完成的组才会着色。"
+              : "拖动旋转 · 鼠标悬停查看明细 · 0-10 级颜色对应疲劳度"}
+          </p>
         </div>
         <Anatomy3D fatigue={fatigueMap} />
       </section>
 
       {/* 肌群明细 */}
+      {intensity.muscleStats.length > 0 && (
       <section className="card">
         <div className="card-title mb-2">肌群明细</div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
@@ -679,6 +685,7 @@ function ReportTab({ session, userStackList }: { session: any; userStackList: an
           ))}
         </div>
       </section>
+      )}
 
       {/* 当前在用补剂回顾 */}
       {userStackList.length > 0 && (

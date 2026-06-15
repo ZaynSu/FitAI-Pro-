@@ -18,7 +18,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="zh-CN">
       <body className="font-sans">
         <Nav />
-        <main className="max-w-6xl mx-auto px-4 sm:px-5 py-4 sm:py-6 pb-24 sm:pb-6">{children}</main>
+        <main className="max-w-6xl mx-auto px-4 sm:px-5 py-4 sm:py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-6">{children}</main>
         <footer className="text-center text-xs text-slate-600 py-6 border-t border-ink-600/30 mt-12 hidden sm:block">
           ⚠️ 本系统内容仅供参考，不构成医疗建议 · 所有数据储存于本地，不上传服务器
         </footer>

@@ -29,7 +29,9 @@ export function SaveForm({
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (pending) return; // 防止提交中重复点击
     const form = e.currentTarget;
+    // 关键: 在 startTransition 前同步捕获 FormData,确保拿到用户填的所有值
     const fd = new FormData(form);
     startTransition(() => {
       Promise.resolve(action(fd))
@@ -47,10 +49,10 @@ export function SaveForm({
 
   return (
     <>
-      <form onSubmit={handleSubmit} className={className} aria-busy={pending}>
-        <fieldset disabled={pending} className="contents">
-          {children}
-        </fieldset>
+      {/* 不用 fieldset disabled — 那会把 input 排除出 FormData(虽然这里已提前捕获,
+          但去掉更稳妥)。pending 时按 aria-busy + 透明度提示,handleSubmit 内部守卫防双击 */}
+      <form onSubmit={handleSubmit} className={className} aria-busy={pending} style={pending ? { opacity: 0.7, pointerEvents: "none" } : undefined}>
+        {children}
       </form>
       <Toast pending={pending} toast={toast} />
     </>
