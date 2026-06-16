@@ -8,3 +8,16 @@ next-env.d.ts.bak
 prisma/dev.db
 prisma/dev.db-journal
 public/uploads/
+
+# Next 静态导出输出(打包时生成)
+/out
+# Capacitor 安卓构建产物(android 工程本身由 npx cap add android 生成,构建物不进仓库)
+/android/.gradle
+/android/build
+/android/app/build
+/android/capacitor-cordova-android-plugins
+/android/local.properties
+/android/app/src/main/assets/public
+/android/app/src/main/assets/capacitor.config.json
+/android/app/src/main/assets/capacitor.plugins.json
+.gradle

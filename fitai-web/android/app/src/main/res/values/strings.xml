@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FitAI Pro</string>
+    <string name="title_activity_main">FitAI Pro</string>
+    <string name="package_name">com.fitai.pro</string>
+    <string name="custom_url_scheme">com.fitai.pro</string>
+</resources>

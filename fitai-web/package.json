@@ -10,9 +10,14 @@
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "cap:sync": "cap sync android",
+    "apk:debug": "cap sync android && cd android && gradlew.bat assembleDebug",
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.6",
+    "@capacitor/cli": "^7.6.6",
+    "@capacitor/core": "^7.6.6",
     "@prisma/client": "^5.22.0",
     "@react-three/drei": "^9.114.0",
     "@react-three/fiber": "^8.17.10",
