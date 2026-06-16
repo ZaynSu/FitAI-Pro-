@@ -1,64 +1,58 @@
-// 辅助工具 — 复刻 pages/5_辅助工具.py
-// 5 tab: 智能推荐 / 工具品类 / 品牌产品库 / 我的评测 / AI 顾问
-// 详情页通过 ?p=... 进入
+// 辅助工具 — 完全镜像补剂推荐结构
+// 6 tab: 个性化推荐 / 品牌库 / 产品库 / 我要打分 / 提交新装备 / AI 顾问
 import Link from "next/link";
 import { loadProfile } from "@/lib/profile";
 import { listSessions } from "@/lib/sessions";
 import { loadChat } from "@/lib/chat";
+import { EQUIPMENT_CATEGORIES, RATING_DIMENSIONS, recommendEquipmentFromNotes } from "@/lib/equipment-data";
 import {
-  EQUIPMENT_CATEGORIES, EQUIPMENT_BRANDS, RATING_DIMENSIONS,
-  getBrandsByCategory, recommendEquipmentFromNotes,
-} from "@/lib/equipment-data";
-import { getEquipmentRating, getAllEquipmentRatings, getEquipmentJournals } from "@/lib/equipment";
+  getAllEquipBrands, getEquipBrand, getEquipProductsByBrand, getEquipProductsByCategory,
+  getEquipProduct, getAllEquipCategories, getEquipRatings, getEquipScoreSummary,
+  getPendingEquipProducts, parseJsonField,
+} from "@/lib/equip-store";
 import { Tabs } from "@/components/tabs";
 import { ChatBox } from "@/components/chat-box";
-import { rateEquipmentAction, addJournalAction, deleteJournalAction } from "./actions";
-import { toLocalIso } from "@/lib/dates";
 import { SaveForm } from "@/components/save-form";
 import { CollapsibleSection } from "@/components/collapsible-section";
+import { submitEquipRatingAction, likeEquipRatingAction, submitEquipProductAction, verifyEquipProductAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function EquipmentPage({ searchParams }: { searchParams: { p?: string; c?: string; cat?: string; tab?: string } }) {
-  // 详情页路由
-  if (searchParams.p && searchParams.c) {
-    return <Detail productName={searchParams.p} category={searchParams.c} fromTab={searchParams.tab} fromCat={searchParams.cat} />;
-  }
+const EQUIP_DIM_LABELS = RATING_DIMENSIONS.map((d) => d.label); // 防护性/舒适度/性价比/耐用度/外观
+const catEmoji = (c: string) => EQUIPMENT_CATEGORIES[c]?.icon ?? "🔧";
+
+export default async function EquipmentPage({ searchParams }: { searchParams: { p?: string; b?: string; tab?: string } }) {
+  if (searchParams.p) return <ProductDetail id={Number(searchParams.p)} fromTab={searchParams.tab} fromBrand={searchParams.b} />;
+  if (searchParams.b) return <BrandDetail id={Number(searchParams.b)} fromTab={searchParams.tab} />;
 
   const profile = await loadProfile();
-  const sessions = await listSessions(10);
-  const allNotes = sessions.map((s) => s.notes ?? "").join("\n");
-  const recommendations = allNotes.trim() ? recommendEquipmentFromNotes(allNotes) : [];
-
-  const allRatings = await getAllEquipmentRatings();
-  const ownedItems = allRatings.filter((r) => r.isOwned === 1);
-
+  const allBrands = await getAllEquipBrands();
+  const allCats = await getAllEquipCategories();
   const chatHistory = await loadChat("equipment", 100);
 
-  // 训练水平推荐
-  let levelRecs: { cat: string; reason: string }[] = [];
+  // 个性化推荐: 训练备注关键词 + 训练水平
+  const sessions = await listSessions(10);
+  const allNotes = sessions.map((s) => s.notes ?? "").join("\n");
+  const noteRecs = allNotes.trim() ? recommendEquipmentFromNotes(allNotes) : [];
   const level = profile?.fitnessLevel ?? "";
-  if (level.includes("新手")) {
-    levelRecs = [
-      { cat: "护腕", reason: "卧推、肩推时稳定手腕;新手必备" },
-      { cat: "助力带", reason: "硬拉、划船时辅助抓握,让目标肌肉充分发力" },
-      { cat: "镁粉/握力", reason: "改善握把打滑,提升训练专注度" },
-    ];
-  } else if (level.includes("初级") || level.includes("中级")) {
-    levelRecs = [
-      { cat: "腰部支持", reason: "大重量硬拉/深蹲时保护腰椎" },
-      { cat: "护膝", reason: "膝盖支持,提供反弹助力" },
-      { cat: "举重鞋", reason: "改善深蹲质量" },
-      { cat: "恢复工具", reason: "训练量增大,需要主动恢复" },
-    ];
-  } else if (level.includes("高级")) {
-    levelRecs = [
-      { cat: "腰部支持", reason: "极限重量必备" },
-      { cat: "护膝", reason: "深蹲反弹助力" },
-      { cat: "举重鞋", reason: "传力效率" },
-      { cat: "恢复工具", reason: "专业恢复必备" },
-    ];
-  }
+  let levelRecs: { cat: string; reason: string }[] = [];
+  if (level.includes("新手")) levelRecs = [
+    { cat: "护腕", reason: "卧推、肩推时稳定手腕;新手必备" },
+    { cat: "助力带", reason: "硬拉、划船辅助抓握" },
+    { cat: "镁粉/握力", reason: "改善握把打滑" },
+  ];
+  else if (level.includes("初级") || level.includes("中级")) levelRecs = [
+    { cat: "腰部支持", reason: "大重量硬拉/深蹲保护腰椎" },
+    { cat: "护膝", reason: "膝盖支持+反弹助力" },
+    { cat: "举重鞋", reason: "改善深蹲质量" },
+    { cat: "恢复工具", reason: "训练量增大需主动恢复" },
+  ];
+  else if (level.includes("高级")) levelRecs = [
+    { cat: "腰部支持", reason: "极限重量必备" },
+    { cat: "护膝", reason: "深蹲反弹助力" },
+    { cat: "举重鞋", reason: "传力效率" },
+    { cat: "恢复工具", reason: "专业恢复必备" },
+  ];
 
   return (
     <div className="space-y-6">
@@ -66,159 +60,94 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
         <h1 className="font-display text-4xl bg-gradient-to-r from-amber-400 to-rose-brand bg-clip-text text-transparent">
           🛡️ 辅助工具
         </h1>
-        <p className="text-slate-400 text-sm mt-2">力量训练护具 · 抓握辅助 · 恢复工具 · 全方位提升训练质量</p>
+        <p className="text-slate-400 text-sm mt-2">
+          收录 {allBrands.length} 个品牌 · 五维社区评分 · AI 装备顾问
+        </p>
       </header>
 
       <Tabs
         defaultValue="rec"
         items={[
-          { value: "rec", label: "💡 智能推荐" },
-          { value: "cat", label: "📚 工具品类" },
-          { value: "brand", label: "🏷️ 品牌产品库" },
-          { value: "mine", label: "⭐ 我的评测" },
+          { value: "rec", label: "🎯 个性化推荐" },
+          { value: "brand", label: "🏷 品牌库" },
+          { value: "products", label: "📦 产品库" },
+          { value: "rate", label: "⭐ 我要打分" },
+          { value: "submit", label: "➕ 提交新装备" },
           { value: "ai", label: "🤖 AI 顾问" },
         ]}
       >
         {{
           rec: (
             <div className="space-y-4">
-              <p className="text-slate-300 font-bold">💡 基于你的训练情况推荐</p>
-              <p className="text-xs text-slate-500">分析你最近的训练备注,推荐合适的辅助工具。</p>
-
+              <p className="text-slate-300 font-bold">🎯 基于你的训练情况推荐</p>
               {!allNotes.trim() ? (
-                <div className="card text-slate-400 text-sm">
-                  📝 还没有训练备注。完成几次训练并在备注里描述身体感受,AI 就能根据情况推荐工具。
-                </div>
-              ) : recommendations.length === 0 ? (
-                <div className="card text-mint-brand text-sm">✅ 根据你最近的训练备注,暂时不需要额外的辅助工具。继续保持训练!</div>
+                <div className="card text-slate-400 text-sm">📝 还没有训练备注。完成几次训练并在备注里描述身体感受,AI 就能推荐工具。</div>
+              ) : noteRecs.length === 0 ? (
+                <div className="card text-mint-brand text-sm">✅ 根据最近训练备注,暂不需要额外辅助工具。继续保持!</div>
               ) : (
-                <>
-                  <div className="text-mint-brand text-sm">📊 根据你最近的训练情况,建议关注以下 {recommendations.length} 类工具</div>
-                  {recommendations.map((r) => {
-                    const info = EQUIPMENT_CATEGORIES[r.category];
-                    const isHigh = r.priority === "high";
-                    return (
-                      <div
-                        key={r.category}
-                        className="rounded-lg p-4 border-l-4"
-                        style={{
-                          borderLeftColor: isHigh ? "#ff5757" : "#ffaa3c",
-                          background: `linear-gradient(135deg, ${isHigh ? "rgba(255,87,87,.08)" : "rgba(255,170,60,.08)"}, transparent)`,
-                        }}
-                      >
-                        <div className="font-bold" style={{ color: isHigh ? "#ff5757" : "#ffaa3c" }}>
-                          {info?.icon} {r.category}
-                          <span className="text-xs ml-2">· {isHigh ? "强烈推荐" : "建议关注"}</span>
-                        </div>
-                        <div className="text-slate-300 text-sm mt-2">{r.reason}</div>
+                noteRecs.map((r) => {
+                  const high = r.priority === "high";
+                  return (
+                    <div key={r.category} className="rounded-lg p-4 border-l-4" style={{ borderLeftColor: high ? "#ff5757" : "#ffaa3c", background: `linear-gradient(135deg, ${high ? "rgba(255,87,87,.08)" : "rgba(255,170,60,.08)"}, transparent)` }}>
+                      <div className="font-bold" style={{ color: high ? "#ff5757" : "#ffaa3c" }}>
+                        {catEmoji(r.category)} {r.category}<span className="text-xs ml-2">· {high ? "强烈推荐" : "建议关注"}</span>
                       </div>
-                    );
-                  })}
-                </>
+                      <div className="text-slate-300 text-sm mt-2">{r.reason}</div>
+                    </div>
+                  );
+                })
               )}
-
               {levelRecs.length > 0 && (
                 <>
                   <hr className="border-ink-600" />
-                  <p className="text-slate-300 font-bold">📌 根据你的训练水平推荐</p>
+                  <p className="text-slate-300 font-bold">📌 根据训练水平推荐</p>
                   {levelRecs.map((r) => (
-                    <div key={r.cat} className="rounded-lg p-3 bg-ink-700/60 border-l-2 border-cyan-brand/60">
-                      <span className="text-cyan-brand font-semibold">{EQUIPMENT_CATEGORIES[r.cat]?.icon} {r.cat}</span>
+                    <Link key={r.cat} href={`/equipment?tab=brand`} className="block rounded-lg p-3 bg-ink-700/60 border-l-2 border-cyan-brand/60 hover:border-cyan-brand">
+                      <span className="text-cyan-brand font-semibold">{catEmoji(r.cat)} {r.cat}</span>
                       <span className="text-slate-300 text-sm ml-2">— {r.reason}</span>
-                    </div>
+                    </Link>
                   ))}
                 </>
               )}
             </div>
           ),
 
-          cat: searchParams.cat ? (
-            <CategoryDetail cat={searchParams.cat} />
-          ) : (
-            <div className="space-y-3">
-              <p className="text-slate-300 font-bold">📚 8 大工具分类</p>
-              <p className="text-xs text-slate-500">点击任意品类查看该品类下收录的所有产品</p>
-              <div className="grid md:grid-cols-2 gap-3">
-                {Object.entries(EQUIPMENT_CATEGORIES).map(([catName, info]) => {
-                  const count = getBrandsByCategory(catName).length;
-                  return (
-                    <Link
-                      key={catName}
-                      href={`/equipment?tab=cat&cat=${encodeURIComponent(catName)}`}
-                      className="card hover:border-amber-400/60 transition block active:scale-[0.98]"
-                    >
-                      <div className="text-3xl">{info.icon}</div>
-                      <div className="text-amber-400 font-bold mt-2">{catName} ({count} 个产品)</div>
-                      <div className="text-slate-300 text-sm mt-1">{info.description}</div>
-                      <div className="text-slate-500 text-xs mt-2 italic">💡 {info.whenToUse}</div>
-                    </Link>
-                  );
-                })}
-              </div>
+          brand: (
+            <div className="grid md:grid-cols-3 gap-3">
+              {allBrands.map((b) => (
+                <Link key={b.id} href={`/equipment?tab=brand&b=${b.id}`} className="card hover:border-amber-400/60 transition block active:scale-[0.98]">
+                  <div className="text-3xl">{b.logoEmoji}</div>
+                  <div className="text-amber-400 font-bold mt-1">{b.nameCn}</div>
+                  <div className="text-slate-400 text-xs">{b.country}</div>
+                  {b.tier && <div className="pill border border-amber-400/40 text-amber-300 text-xs mt-2">{b.tier}</div>}
+                  <div className="text-slate-300 text-sm mt-2 leading-relaxed">{b.description}</div>
+                </Link>
+              ))}
             </div>
           ),
 
-          brand: <BrandsList />,
+          products: <ProductList />,
 
-          mine: (
-            <div className="space-y-3">
-              <p className="text-slate-300 font-bold">⭐ 我的工具评测</p>
-              <div className="grid grid-cols-3 gap-3">
-                <Stat label="已拥有" value={`${ownedItems.length} 件`} />
-                <Stat label="已评分" value={`${allRatings.length} 个`} />
-                <Stat label="收藏分类" value={`${new Set(ownedItems.map((r) => r.category)).size} 类`} />
-              </div>
-              {allRatings.length === 0 ? (
-                <div className="card text-slate-400 text-sm text-center">
-                  还没有评分。前往「品牌产品库」对你用过或想买的工具评分。
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {allRatings.map((r) => {
-                    const scores = RATING_DIMENSIONS.map((d) => (r as any)[d.key]).filter((s: number) => s > 0);
-                    const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
-                    const prod = EQUIPMENT_BRANDS.find((b) => b.productName === r.productName);
-                    return (
-                      <Link
-                        key={r.id}
-                        href={`/equipment?tab=mine&p=${encodeURIComponent(r.productName)}&c=${encodeURIComponent(r.category)}`}
-                        className="card flex items-center justify-between gap-3 hover:border-amber-400/40 transition active:scale-[0.98]"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-100">{r.brand}</span>
-                            <span className="text-slate-300 text-sm">{r.productName}</span>
-                            {r.isOwned === 1 && <span className="pill border border-mint-brand/60 text-mint-brand text-xs">已拥有</span>}
-                          </div>
-                          <div className="text-xs text-slate-500 mt-1">
-                            {r.category} {prod ? `· ${prod.tier} · ${prod.priceRange}` : ""}
-                          </div>
-                        </div>
-                        {avg > 0 && (
-                          <div className="text-right">
-                            <div className="font-display text-2xl text-amber-400">{avg.toFixed(1)}</div>
-                            <div className="text-xs text-slate-500">{"★".repeat(Math.round(avg))}</div>
-                          </div>
-                        )}
-                      </Link>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ),
+          rate: <RatingForm allCats={allCats} userName={profile?.name ?? "匿名用户"} />,
+
+          submit: <SubmitProductForm allBrands={allBrands} allCats={allCats} submitter={profile?.name ?? ""} />,
 
           ai: (
             <ChatBox
               module="equipment"
               initial={chatHistory as any}
               starters={[
-                "我是新手刚开始力量训练,需要哪些必备的辅助装备?预算 500-1000 元。",
-                "SBD 和海德的举重腰带有什么差别?我应该买哪个?",
-                "我卧推已经稳定在 80kg,需要开始用护腕吗?推荐哪款?",
-                "我膝盖以前打篮球受过伤,做深蹲要怎么选护膝?",
+                "🦺 新手需要哪些必备护具？预算 500-1000",
+                "🆚 SBD 和海德的腰带有什么差别？",
+                "💪 卧推 80kg 需要护腕吗？推荐哪款",
+                "🦵 膝盖受过伤护膝怎么选？",
+                "🔫 筋膜枪有必要买吗？",
               ]}
               placeholder="向 AI 装备顾问提问..."
+              intro={{
+                title: "🤖 AI 装备顾问",
+                desc: "熟悉国内外主流力量训练护具品牌(SBD/Inzer/Rehband/海德/李宁/Keep...),根据你的训练水平、目标、预算给选购建议,客观比较不推销。",
+              }}
             />
           ),
         }}
@@ -227,204 +156,292 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
   );
 }
 
-function CategoryDetail({ cat }: { cat: string }) {
-  const info = EQUIPMENT_CATEGORIES[cat];
-  const list = getBrandsByCategory(cat);
+async function ProductList() {
+  const products = await getEquipProductsByCategory();
   return (
-    <div className="space-y-3">
-      <Link href="/equipment?tab=cat" className="inline-flex items-center text-cyan-brand text-sm">← 返回品类列表</Link>
-      <div className="card">
-        <div className="text-4xl">{info?.icon ?? "🔧"}</div>
-        <h2 className="font-display text-2xl text-amber-400 mt-2">{cat}</h2>
-        <p className="text-slate-300 text-sm mt-2 leading-relaxed">{info?.description}</p>
-        {info?.whenToUse && <p className="text-slate-500 text-xs mt-2 italic">💡 {info.whenToUse}</p>}
-      </div>
-      <p className="text-slate-300 font-bold mt-3">📦 收录的产品 ({list.length} 个)</p>
-      {list.length === 0 ? (
-        <div className="card text-slate-400 text-sm">该品类暂无收录产品</div>
-      ) : (
-        <div className="space-y-2">
-          {list.map((p) => <ProductRow key={p.productName} p={p} fromTab="cat" fromCat={cat} />)}
+    <div className="space-y-2">
+      <div className="text-slate-400 text-sm">共 {products.length} 个产品 · 点击进入详情</div>
+      {products.map((p) => (
+        <Link key={p.id} href={`/equipment?tab=products&p=${p.id}`} className="card flex items-start gap-3 hover:border-amber-400/40 transition active:scale-[0.98]">
+          <div className="text-3xl">{catEmoji(p.category)}</div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-bold text-amber-400">{p.brand.logoEmoji} {p.brand.nameCn}</span>
+              {p.verified === 0 && <span className="pill border border-amber-300/30 text-amber-300 text-xs">⚠ 待审核</span>}
+            </div>
+            <div className="text-slate-100 text-sm mt-1">{p.seriesName}</div>
+            <div className="text-amber-300 text-xs mt-1">💰 {p.priceRange ?? "—"} · {p.category}{p.tier ? ` · ${p.tier}` : ""}</div>
+          </div>
+          <div className="text-amber-400 text-sm">→</div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+async function RatingForm({ allCats, userName }: { allCats: string[]; userName: string }) {
+  const products = await getEquipProductsByCategory(allCats[0]);
+  return (
+    <CollapsibleSection title="评分" hasData={false} savedPrefix="已提交" reopenLabel="再评一个">
+      <SaveForm action={submitEquipRatingAction} successMsg="🎉 评价已提交,感谢分享" resetOnSuccess className="card space-y-4">
+        <p className="text-slate-300 font-bold">分享你的真实使用体验,帮助其他用户</p>
+        <label className="block">
+          <span className="label">1. 选择品类</span>
+          <select name="rateCategory" className="input" defaultValue={allCats[0]}>
+            {allCats.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="label">2. 选择产品 (默认首品类下,如需切换请先在产品库选)</span>
+          <select name="productId" className="input">
+            {products.map((p) => <option key={p.id} value={p.id}>{p.brand.nameCn} - {p.seriesName}</option>)}
+          </select>
+        </label>
+        <p className="text-slate-300 text-sm font-bold mt-2">3. 五维评分(1-10 分)</p>
+        <div className="grid grid-cols-5 gap-2">
+          {EQUIP_DIM_LABELS.map((label, i) => (
+            <label key={i} className="block">
+              <span className="label">{label}</span>
+              <input type="number" name={`dim${i + 1}`} min={1} max={10} defaultValue={7} className="input text-center" />
+            </label>
+          ))}
         </div>
+        <label className="block">
+          <span className="label">4. 写下你的使用感受</span>
+          <textarea name="review" rows={3} className="input" placeholder="例如:缠得紧,深蹲手腕稳很多..." required />
+        </label>
+        <label className="block">
+          <span className="label">你的昵称</span>
+          <input className="input" name="userName" defaultValue={userName} />
+        </label>
+        <button className="btn-primary w-full">✅ 提交评价</button>
+      </SaveForm>
+    </CollapsibleSection>
+  );
+}
+
+async function SubmitProductForm({ allBrands, allCats, submitter }: { allBrands: any[]; allCats: string[]; submitter: string }) {
+  const pending = await getPendingEquipProducts();
+  const cats = Object.keys(EQUIPMENT_CATEGORIES);
+  return (
+    <div className="space-y-5">
+      <p className="text-slate-300 font-bold">没找到你在用的护具?提交它!通过审核后将进入产品库</p>
+      <CollapsibleSection title="提交新装备" hasData={false} savedPrefix="已提交" reopenLabel="再提交一个">
+        <SaveForm action={submitEquipProductAction} successMsg="✅ 装备已提交,等待审核" resetOnSuccess className="card space-y-4">
+          <p className="text-slate-200 font-bold text-sm">1. 品牌信息</p>
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2 text-sm text-slate-300"><input type="radio" name="brandMode" value="existing" defaultChecked /> 从已有品牌选择</label>
+            <label className="flex items-center gap-2 text-sm text-slate-300"><input type="radio" name="brandMode" value="new" /> 新增品牌</label>
+          </div>
+          <select className="input" name="brandId" defaultValue="">
+            <option value="">—</option>
+            {allBrands.map((b) => <option key={b.id} value={b.id}>{b.logoEmoji} {b.nameCn}</option>)}
+          </select>
+          <details>
+            <summary className="cursor-pointer text-cyan-brand text-sm">▶ 新品牌资料(仅选了"新增品牌"时用)</summary>
+            <div className="mt-3 grid md:grid-cols-2 gap-2">
+              <input className="input" name="newBrandName" placeholder="品牌中文名" />
+              <input className="input" name="newBrandCountry" placeholder="产地(如 🇨🇳 中国)" />
+              <input className="input" name="newBrandEmoji" placeholder="图标 emoji" defaultValue="🔧" />
+              <textarea className="input md:col-span-2" name="newBrandDesc" rows={2} placeholder="品牌简介" />
+            </div>
+          </details>
+
+          <p className="text-slate-200 font-bold text-sm mt-3">2. 产品信息</p>
+          <div className="grid md:grid-cols-2 gap-2">
+            <label><span className="label">品类</span>
+              <select className="input" name="category" defaultValue={cats[0]}>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+            </label>
+            <label><span className="label">产品名 *</span><input className="input" name="seriesName" placeholder="如 SBD 10mm 腰带" required /></label>
+            <label><span className="label">参考价</span><input className="input" name="priceRange" placeholder="¥180-280" /></label>
+          </div>
+          <label className="block"><span className="label">产品描述</span><textarea className="input" rows={2} name="description" /></label>
+          <label className="block"><span className="label">优点(每行一条)</span><textarea className="input" rows={2} name="pros" placeholder={"支撑力强\n耐用"} /></label>
+          <label className="block"><span className="label">缺点(每行一条)</span><textarea className="input" rows={2} name="cons" placeholder={"价格高\n需破开期"} /></label>
+          <label className="block"><span className="label">提交人昵称</span><input className="input" name="submitter" defaultValue={submitter} /></label>
+          <button className="btn-primary w-full">📤 提交装备(等待审核)</button>
+        </SaveForm>
+      </CollapsibleSection>
+
+      {pending.length > 0 && (
+        <section className="card">
+          <p className="text-amber-300 font-bold">⚠️ 待审核装备 ({pending.length})</p>
+          <ul className="space-y-2 mt-3">
+            {pending.map((p) => (
+              <li key={p.id} className="flex items-center justify-between rounded p-2 bg-amber-300/5 border border-amber-300/20">
+                <div>
+                  <span className="font-bold text-slate-100">{p.brand.nameCn}</span>
+                  <span className="text-slate-300 ml-2">{p.seriesName}</span>
+                  <div className="text-xs text-slate-500 mt-1">{p.category} · 提交人:{p.submittedBy ?? "匿名"}</div>
+                </div>
+                <SaveForm action={verifyEquipProductAction} successMsg="✅ 已通过">
+                  <input type="hidden" name="id" value={p.id} />
+                  <button className="text-mint-brand text-xs">✓ 通过</button>
+                </SaveForm>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
 }
 
-function BrandsList() {
-  return (
-    <div className="space-y-3">
-      <p className="text-slate-300 font-bold">🏷️ 品牌产品库 ({EQUIPMENT_BRANDS.length} 个产品)</p>
-      <p className="text-xs text-slate-500">点击任意产品卡片进入详情页评分和写评测</p>
-      <div className="space-y-2">
-        {EQUIPMENT_BRANDS.map((p) => <ProductRow key={`${p.brand}-${p.productName}`} p={p} fromTab="brand" />)}
-      </div>
-    </div>
-  );
-}
-
-function ProductRow({ p, fromTab, fromCat }: { p: typeof EQUIPMENT_BRANDS[number]; fromTab?: string; fromCat?: string }) {
-  const info = EQUIPMENT_CATEGORIES[p.category];
-  const params = new URLSearchParams();
-  params.set("p", p.productName);
-  params.set("c", p.category);
-  if (fromTab) params.set("tab", fromTab);
-  if (fromCat) params.set("cat", fromCat);
-  return (
-    <Link
-      href={`/equipment?${params.toString()}`}
-      className="card flex items-start gap-3 hover:border-amber-400/40 transition active:scale-[0.98]"
-    >
-      <div className="text-3xl">{info?.icon ?? "🔧"}</div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-bold text-amber-400">{p.brand}</span>
-          <span className="text-xs text-slate-500">{p.country}</span>
-          <span className="pill border border-amber-400/40 text-amber-300 text-xs">{p.tier}</span>
-        </div>
-        <div className="text-slate-200 text-sm mt-1">{p.productName}</div>
-        <div className="text-xs text-slate-500 mt-1">💰 {p.priceRange} · {p.category}</div>
-      </div>
-      <div className="text-cyan-brand text-sm">→</div>
-    </Link>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="card text-center">
-      <div className="text-[10px] tracking-widest text-slate-500">{label}</div>
-      <div className="font-display text-2xl text-amber-400 mt-1">{value}</div>
-    </div>
-  );
-}
-
-// ============ 详情页 ============
-async function Detail({ productName, category, fromTab, fromCat }: { productName: string; category: string; fromTab?: string; fromCat?: string }) {
-  const product = EQUIPMENT_BRANDS.find((b) => b.productName === productName && b.category === category);
-  // 构建返回链接 — 优先返回来源 tab + 来源 cat,无来源则回品牌库
-  const backParams = new URLSearchParams();
-  backParams.set("tab", fromTab ?? "brand");
-  if (fromCat) backParams.set("cat", fromCat);
-  const backHref = `/equipment?${backParams.toString()}`;
-  if (!product) {
-    return (
-      <div className="card">
-        产品不存在。<Link className="text-cyan-brand" href={backHref}>← 返回列表</Link>
-      </div>
-    );
-  }
-  const rating = await getEquipmentRating(productName, category);
-  const journals = await getEquipmentJournals(productName, category);
-  const info = EQUIPMENT_CATEGORIES[category];
-  const ratingsDict = Object.fromEntries(RATING_DIMENSIONS.map((d) => [d.key, (rating as any)?.[d.key] ?? 0]));
+// ============ 品牌详情 ============
+async function BrandDetail({ id, fromTab }: { id: number; fromTab?: string }) {
+  const brand = await getEquipBrand(id);
+  const backHref = `/equipment?tab=${fromTab ?? "brand"}`;
+  if (!brand) return <div className="card">品牌未找到。<Link className="text-cyan-brand" href={backHref}>← 返回</Link></div>;
+  const products = await getEquipProductsByBrand(id);
+  const byCategory: Record<string, typeof products> = {};
+  for (const p of products) (byCategory[p.category] ??= []).push(p);
 
   return (
-    <div className="space-y-6">
-      <Link href={backHref} className="inline-flex items-center text-cyan-brand text-sm active:opacity-70">← 返回列表</Link>
-
-      <header className="card">
-        <div className="flex items-start gap-4">
-          <div className="text-6xl">{info?.icon ?? "🔧"}</div>
-          <div className="flex-1">
-            <div className="text-amber-400 font-bold text-xl">{product.brand}</div>
-            <div className="text-slate-300 text-xs">{product.country} · <span className="pill border border-amber-400/40 text-amber-300 text-xs">{product.tier}</span></div>
-            <h2 className="font-display text-2xl text-slate-100 mt-2">{product.productName}</h2>
-            <div className="text-amber-400 text-sm mt-1">💰 {product.priceRange}</div>
+    <div className="space-y-4">
+      <Link href={backHref} className="inline-flex items-center text-cyan-brand text-sm active:opacity-70">← 返回品牌列表</Link>
+      <header className="card flex items-start gap-4">
+        <div className="text-7xl">{brand.logoEmoji}</div>
+        <div className="flex-1">
+          <div className="text-amber-400 font-bold text-2xl">{brand.nameCn}</div>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="text-slate-400 text-xs">🌍 {brand.country}</span>
+            {brand.tier && <span className="pill border border-amber-400/40 text-amber-300 text-xs">{brand.tier}</span>}
           </div>
-        </div>
-        <div className="text-slate-200 text-sm mt-4 leading-relaxed">{product.description}</div>
-        <div className="grid md:grid-cols-2 gap-4 mt-4">
-          <div>
-            <div className="text-mint-brand text-sm font-bold mb-1">✓ 优点</div>
-            <ul className="text-slate-300 text-sm space-y-1 list-disc list-inside">
-              {product.pros.map((p, i) => <li key={i}>{p}</li>)}
-            </ul>
-          </div>
-          <div>
-            <div className="text-amber-300 text-sm font-bold mb-1">⚠ 缺点</div>
-            <ul className="text-slate-300 text-sm space-y-1 list-disc list-inside">
-              {product.cons.map((c, i) => <li key={i}>{c}</li>)}
-            </ul>
-          </div>
+          <div className="text-slate-300 text-sm mt-3 leading-relaxed">{brand.description}</div>
         </div>
       </header>
 
-      {/* 评分 */}
-      <CollapsibleSection title="评分" hasData={!!rating} savedPrefix={rating ? "已评分 · " : "已提交"} summary={rating ? "点重新填写可改分" : ""} reopenLabel="修改评分">
-      <SaveForm action={rateEquipmentAction} successMsg="✅ 评分已保存" className="card space-y-3">
-        <input type="hidden" name="productName" value={productName} />
-        <input type="hidden" name="category" value={category} />
-        <input type="hidden" name="brand" value={product.brand} />
-        <div className="card-title">⭐ 立即评分</div>
-        <div className="text-xs text-slate-500">五维评分会汇总成综合评分;评分后产品也会出现在「我的评测」</div>
-        <div className="grid md:grid-cols-5 gap-3">
-          {RATING_DIMENSIONS.map((d) => (
-            <label key={d.key} className="block">
-              <span className="label">{d.icon} {d.label}</span>
-              <select className="input" name={d.key} defaultValue={ratingsDict[d.key]}>
-                {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </label>
-          ))}
-        </div>
-        <label className="flex items-center gap-2 text-sm text-slate-300">
-          <input type="checkbox" name="isOwned" defaultChecked={rating?.isOwned === 1} />
-          我拥有这个工具
-        </label>
-        <button className="btn-primary w-full md:w-auto">💾 保存评分</button>
-      </SaveForm>
-      </CollapsibleSection>
-
-      {/* 写日记 */}
-      <CollapsibleSection title="评测日记" hasData={false} savedPrefix="已添加" reopenLabel="再写一条">
-      <SaveForm action={addJournalAction} successMsg="✅ 评测已添加" resetOnSuccess className="card space-y-3">
-        <input type="hidden" name="productName" value={productName} />
-        <input type="hidden" name="category" value={category} />
-        <div className="card-title">📝 写一条评测日记</div>
-        <div className="text-xs text-slate-500">可以多次添加,记录不同时期的使用感受</div>
-        <textarea name="content" className="input" rows={3} placeholder="比如:用了 30 天后,硬拉时支撑感很好..." required />
-        <div className="grid grid-cols-3 gap-3">
-          <label className="block">
-            <span className="label">评分</span>
-            <select className="input" name="stars" defaultValue="5">
-              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{"★".repeat(n)}</option>)}
-            </select>
-          </label>
-          <label className="block">
-            <span className="label">使用天数(可选)</span>
-            <input type="number" className="input" name="usageDays" defaultValue="0" min="0" />
-          </label>
-          <button className="btn-primary self-end">➕ 添加评测</button>
-        </div>
-      </SaveForm>
-      </CollapsibleSection>
-
-      {/* 日记列表 */}
-      {journals.length > 0 ? (
-        <div className="card">
-          <div className="card-title mb-3">📋 我的评测日记 · {journals.length} 条</div>
-          <ul className="space-y-2">
-            {journals.map((j) => (
-              <li key={j.id} className="rounded-lg p-3 bg-ink-900/50 border border-ink-600">
-                <div className="flex items-center justify-between">
-                  <span className="text-amber-400 text-sm">{"★".repeat(j.stars)}</span>
-                  <span className="text-xs text-slate-500">
-                    {j.usageDays ? `使用 ${j.usageDays} 天 · ` : ""}{toLocalIso(j.createdAt)}
-                  </span>
-                </div>
-                <div className="text-slate-200 text-sm mt-2 whitespace-pre-wrap">{j.content}</div>
-                <form action={deleteJournalAction} className="text-right">
-                  <input type="hidden" name="id" value={j.id} />
-                  <button className="text-rose-brand/80 text-xs">删除</button>
-                </form>
+      <p className="text-slate-300 font-bold">📦 该品牌收录的产品 ({products.length} 个)</p>
+      {Object.entries(byCategory).map(([cat, ps]) => (
+        <div key={cat} className="card">
+          <div className="text-amber-400 font-bold mb-2">{catEmoji(cat)} {cat} ({ps.length})</div>
+          <ul className="space-y-1">
+            {ps.map((p) => (
+              <li key={p.id}>
+                <Link href={`/equipment?tab=${fromTab ?? "brand"}&b=${id}&p=${p.id}`} className="flex justify-between items-center px-2 py-2 rounded hover:bg-ink-900/60 active:bg-ink-900/80">
+                  <div>
+                    <span className="text-slate-100">{p.seriesName}</span>
+                    {p.verified === 0 && <span className="pill border border-amber-300/30 text-amber-300 text-xs ml-2">⚠ 待审核</span>}
+                    <div className="text-xs text-amber-300">💰 {p.priceRange ?? "—"}</div>
+                  </div>
+                  <span className="text-cyan-brand text-sm">查看 →</span>
+                </Link>
               </li>
             ))}
           </ul>
         </div>
-      ) : (
-        <div className="card text-slate-400 text-sm text-center">还没有评测日记,写下你的第一条使用感受吧 ✍️</div>
-      )}
+      ))}
     </div>
   );
+}
+
+// ============ 产品详情(含社区五维评分) ============
+async function ProductDetail({ id, fromTab, fromBrand }: { id: number; fromTab?: string; fromBrand?: string }) {
+  const p = await getEquipProduct(id);
+  const backParams = new URLSearchParams();
+  backParams.set("tab", fromTab ?? "products");
+  if (fromBrand) backParams.set("b", fromBrand);
+  const backHref = `/equipment?${backParams.toString()}`;
+  if (!p) return <div className="card">产品不存在。<Link className="text-cyan-brand" href={backHref}>← 返回</Link></div>;
+
+  const summary = await getEquipScoreSummary(id);
+  const ratings = await getEquipRatings(id, 50);
+  const pros = parseJsonField<string[]>(p.pros, []);
+  const cons = parseJsonField<string[]>(p.cons, []);
+
+  return (
+    <div className="space-y-5">
+      <Link href={backHref} className="inline-flex items-center text-cyan-brand text-sm active:opacity-70">← 返回列表</Link>
+
+      <header className="card flex items-start gap-4">
+        <div className="text-7xl">{catEmoji(p.category)}</div>
+        <div className="flex-1">
+          <div className="text-amber-400 font-bold text-xl">{p.brand.logoEmoji} {p.brand.nameCn}</div>
+          <h2 className="font-display text-xl text-slate-100 mt-1">{p.seriesName}</h2>
+          <div className="text-amber-300 text-sm mt-1">💰 {p.priceRange ?? "—"}</div>
+          <div className="text-xs text-slate-500 mt-1">{p.category}{p.tier ? ` · ${p.tier}` : ""}</div>
+        </div>
+      </header>
+
+      {/* 五维评分面板 */}
+      <section className="grid md:grid-cols-2 gap-4">
+        {summary ? (
+          <div className="card">
+            <div className="font-display text-6xl text-amber-400">{summary.overall.toFixed(1)}</div>
+            <div className="text-xs text-slate-400 mt-1">综合评分 · 满分 10.0</div>
+            <div className="text-amber-400 text-lg tracking-widest mt-2">
+              {"★".repeat(Math.floor(summary.overall / 2))}{"☆".repeat(5 - Math.floor(summary.overall / 2))}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">{summary.count} 条评价</div>
+          </div>
+        ) : (
+          <div className="card text-center text-slate-500">还未评分 · 「⭐ 我要打分」Tab 第一个评分</div>
+        )}
+        <div className="card space-y-2">
+          {summary ? EQUIP_DIM_LABELS.map((dim, i) => {
+            const score = (summary as any)[`dim${i + 1}`] ?? 0;
+            return (
+              <div key={dim} className="flex items-center gap-2 text-xs">
+                <span className="text-slate-300 w-16">{dim}</span>
+                <div className="flex-1 bg-ink-900 rounded h-2 overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-amber-400 to-rose-brand" style={{ width: `${(score / 10) * 100}%` }} />
+                </div>
+                <span className="text-amber-400 w-12 text-right">{score.toFixed(1)}/10</span>
+              </div>
+            );
+          }) : <div className="text-slate-500 text-sm">还没有评分数据</div>}
+        </div>
+      </section>
+
+      {/* 描述 + 优缺点 */}
+      <section className="card">
+        <div className="text-slate-200 text-sm leading-relaxed">{p.description}</div>
+        <div className="grid md:grid-cols-2 gap-4 mt-4">
+          <div>
+            <div className="text-mint-brand text-sm font-bold mb-1">✓ 优点</div>
+            <ul className="text-slate-300 text-sm space-y-1 list-disc list-inside">{pros.map((x, i) => <li key={i}>{x}</li>)}</ul>
+          </div>
+          <div>
+            <div className="text-amber-300 text-sm font-bold mb-1">⚠ 缺点</div>
+            <ul className="text-slate-300 text-sm space-y-1 list-disc list-inside">{cons.map((x, i) => <li key={i}>{x}</li>)}</ul>
+          </div>
+        </div>
+      </section>
+
+      {/* 全部评价 */}
+      <section className="card">
+        <div className="card-title mb-3">💬 全部评价</div>
+        {ratings.length === 0 ? (
+          <div className="text-slate-400 text-sm">还没有评价。「⭐ 我要打分」Tab 来当第一个吧!</div>
+        ) : (
+          <ul className="space-y-2">
+            {ratings.map((r) => {
+              const full = Math.floor((r.overall ?? 0) / 2);
+              return (
+                <li key={r.id} className="rounded-lg p-3 bg-ink-900/50 border border-ink-600">
+                  <div className="flex justify-between items-center text-sm">
+                    <div>
+                      <span className="text-amber-400 font-semibold">👤 {r.userName ?? "匿名"}</span>
+                      <span className="text-amber-400 mx-2">{"★".repeat(full)}{"☆".repeat(5 - full)}</span>
+                      <span className="text-xs text-slate-500">{r.overall?.toFixed(1)}</span>
+                    </div>
+                    <span className="text-xs text-slate-500">{toLocalIsoStr(r.createdAt)}</span>
+                  </div>
+                  <div className="text-slate-200 text-sm mt-2">{r.review}</div>
+                  <SaveForm action={likeEquipRatingAction} successMsg="👍" className="text-right">
+                    <input type="hidden" name="id" value={r.id} />
+                    <button className="text-amber-400 text-xs">👍 {r.likes}</button>
+                  </SaveForm>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function toLocalIsoStr(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

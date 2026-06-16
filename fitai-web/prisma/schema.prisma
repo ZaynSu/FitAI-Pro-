@@ -290,6 +290,62 @@ model EquipmentJournal {
 }
 
 // ============================================================
+// 10b. 装备品牌 / 产品 / 社区评分 — 镜像补剂(DB 动态 + 可提交新品)
+// ============================================================
+model EquipBrand {
+  id          Int       @id @default(autoincrement())
+  nameCn      String    @map("name_cn")
+  nameEn      String?   @map("name_en")
+  country     String?
+  tier        String?
+  description String?
+  logoEmoji   String?   @default("🔧") @map("logo_emoji")
+  verified    Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  products    EquipProduct[]
+  @@map("equip_brand")
+}
+
+model EquipProduct {
+  id              Int       @id @default(autoincrement())
+  brandId         Int       @map("brand_id")
+  seriesName      String    @map("series_name")     // 产品名,如 "SBD 10mm 力量举腰带"
+  category        String                            // 腰部支持/护腕/...
+  description     String?
+  pros            String?                            // JSON 数组
+  cons            String?                            // JSON 数组
+  priceRange      String?   @map("price_range")
+  tier            String?                            // 性价比/中端/中高端/高端
+  verified        Int       @default(1)
+  submittedBy     String?   @map("submitted_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  brand           EquipBrand @relation(fields: [brandId], references: [id])
+  ratings         EquipRating[]
+  @@index([category])
+  @@map("equip_product")
+}
+
+model EquipRating {
+  id         Int       @id @default(autoincrement())
+  productId  Int       @map("product_id")
+  userName   String?   @map("user_name")
+  dim1Score  Int?      @map("dim1_score")   // 防护性
+  dim2Score  Int?      @map("dim2_score")   // 舒适度
+  dim3Score  Int?      @map("dim3_score")   // 性价比
+  dim4Score  Int?      @map("dim4_score")   // 耐用度
+  dim5Score  Int?      @map("dim5_score")   // 外观
+  overall    Float?
+  review     String?
+  likes      Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  product    EquipProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@map("equip_rating")
+}
+
+// ============================================================
 // 11. 补剂评分 + 日记 + 周期
 // ============================================================
 model SupplementRating {
