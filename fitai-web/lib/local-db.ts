@@ -214,6 +214,21 @@ export async function seedIfEmpty(
   for (const row of rows) await insert(name, row);
 }
 
+// 表为空时整批灌入「带原始 id」的种子数据（保留外键引用，如 product.brandId）。
+// seq 计数器推进到最大 id，之后新增不会撞 id。
+export async function bulkLoadIfEmpty(
+  name: string,
+  rows: Array<Record<string, any>>,
+): Promise<void> {
+  const d = await load();
+  const t = await table(name);
+  if (t.length > 0) return;
+  d.tables[name] = rows.map((r) => ({ ...r })) as Row[];
+  const maxId = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);
+  d.seq[name] = Math.max(d.seq[name] ?? 0, maxId);
+  await persist();
+}
+
 // ── 备份 / 恢复 / 重置（后续给用户做数据导出用）─────────────────
 export async function exportAll(): Promise<Doc> {
   const d = await load();

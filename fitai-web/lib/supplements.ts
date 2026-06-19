@@ -1,55 +1,70 @@
 // 补剂品牌/产品/评分/服用周期 DB 操作 — 对齐 database.py
-import { prisma, DEFAULT_USER_ID } from "./prisma";
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
+import { findMany, findFirst, insert, update, deleteMany, type Row } from "./local-db";
+import { DEFAULT_USER_ID } from "./profile";
+import { ensureCatalogSeeded } from "./seed";
+
+// 把产品行手动 join 上品牌 (local-db 不做关系连接)
+async function attachBrand(products: Row[]): Promise<Row[]> {
+  if (!products.length) return [];
+  const brands = await findMany("suppBrand");
+  const byId = new Map(brands.map((b) => [b.id, b]));
+  return products.map((p) => ({ ...p, brand: byId.get(p.brandId) ?? null }));
+}
 
 export async function getAllBrands() {
-  return prisma.suppBrand.findMany({ orderBy: [{ tier: "asc" }, { nameCn: "asc" }] });
+  await ensureCatalogSeeded();
+  const rows = await findMany("suppBrand");
+  rows.sort((a, b) =>
+    String(a.tier ?? "").localeCompare(String(b.tier ?? "")) ||
+    String(a.nameCn ?? "").localeCompare(String(b.nameCn ?? "")));
+  return rows;
 }
 
 export async function getBrand(id: number) {
-  return prisma.suppBrand.findUnique({ where: { id } });
+  await ensureCatalogSeeded();
+  return findFirst("suppBrand", { where: { id } });
 }
 
 export async function getProductsByBrand(brandId: number) {
-  return prisma.suppProduct.findMany({
-    where: { brandId, verified: 1 },
-    orderBy: [{ category: "asc" }, { seriesName: "asc" }],
-  });
+  await ensureCatalogSeeded();
+  const rows = await findMany("suppProduct", { where: { brandId, verified: 1 } });
+  rows.sort((a, b) =>
+    String(a.category ?? "").localeCompare(String(b.category ?? "")) ||
+    String(a.seriesName ?? "").localeCompare(String(b.seriesName ?? "")));
+  return rows;
 }
 
 export async function getProductsByCategory(category?: string, brandId?: number) {
-  const where: any = { verified: 1 };
-  if (category) where.category = category;
-  if (brandId) where.brandId = brandId;
-  return prisma.suppProduct.findMany({
-    where,
-    orderBy: [{ scienceRating: "desc" }],
-    include: { brand: true },
+  await ensureCatalogSeeded();
+  const rows = await findMany("suppProduct", {
+    where: (r) => r.verified === 1 && (!category || r.category === category) && (!brandId || r.brandId === brandId),
   });
+  rows.sort((a, b) => (b.scienceRating ?? 0) - (a.scienceRating ?? 0));
+  return attachBrand(rows);
 }
 
 export async function getProduct(id: number) {
-  return prisma.suppProduct.findUnique({ where: { id }, include: { brand: true } });
+  await ensureCatalogSeeded();
+  const p = await findFirst("suppProduct", { where: { id } });
+  if (!p) return null;
+  return (await attachBrand([p]))[0];
 }
 
 export async function getAllSupplementCategories() {
-  const r = await prisma.suppProduct.findMany({
-    where: { verified: 1 },
-    select: { category: true },
-    distinct: ["category"],
-  });
-  return r.map((x) => x.category);
+  await ensureCatalogSeeded();
+  const rows = await findMany("suppProduct", { where: { verified: 1 } });
+  return Array.from(new Set(rows.map((x) => x.category).filter(Boolean)));
 }
 
 export async function getProductRatings(productId: number, limit = 50) {
-  return prisma.suppRating.findMany({
-    where: { productId },
-    orderBy: { createdAt: "desc" },
-    take: limit,
-  });
+  const rows = await findMany("suppRating", { where: { productId } });
+  rows.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+  return rows.slice(0, limit);
 }
 
 export async function getProductScoreSummary(productId: number) {
-  const ratings = await prisma.suppRating.findMany({ where: { productId } });
+  const ratings = await findMany("suppRating", { where: { productId } });
   if (!ratings.length) return null;
   const dims = [1, 2, 3, 4, 5].map((i) => {
     const scores = ratings.map((r) => (r as any)[`dim${i}Score`]).filter((v): v is number => typeof v === "number" && v > 0);
@@ -71,13 +86,13 @@ export async function addRating(args: {
   dim5Score: number;
 }) {
   const overall = (args.dim1Score + args.dim2Score + args.dim3Score + args.dim4Score + args.dim5Score) / 5;
-  return prisma.suppRating.create({
-    data: { ...args, flavor: args.flavor ?? null, overall },
-  });
+  return insert("suppRating", { ...args, flavor: args.flavor ?? null, overall, likes: 0, createdAt: new Date().toISOString() });
 }
 
 export async function likeRating(id: number) {
-  return prisma.suppRating.update({ where: { id }, data: { likes: { increment: 1 } } });
+  const r = await findFirst("suppRating", { where: { id } });
+  if (!r) return null;
+  return update("suppRating", { id }, { likes: (r.likes ?? 0) + 1 });
 }
 
 // ===== 新增品牌/产品(待审核) =====
@@ -85,16 +100,15 @@ export async function addBrandUnverified(data: {
   nameCn: string; nameEn?: string; country?: string; tier?: string;
   description?: string; logoEmoji?: string;
 }) {
-  return prisma.suppBrand.create({
-    data: {
-      nameCn: data.nameCn,
-      nameEn: data.nameEn ?? null,
-      country: data.country ?? null,
-      tier: data.tier ?? "用户提交",
-      description: data.description ?? null,
-      logoEmoji: data.logoEmoji ?? "🏷",
-      verified: 0,
-    },
+  return insert("suppBrand", {
+    nameCn: data.nameCn,
+    nameEn: data.nameEn ?? null,
+    country: data.country ?? null,
+    tier: data.tier ?? "用户提交",
+    description: data.description ?? null,
+    logoEmoji: data.logoEmoji ?? "🏷",
+    verified: 0,
+    createdAt: new Date().toISOString(),
   });
 }
 
@@ -104,38 +118,36 @@ export async function addProductUnverified(data: {
   refPriceMin?: number; refPriceMax?: number; sizes: string[]; flavors: string[];
   usageTiming?: string; dosage?: string; cautions?: string; submittedBy?: string;
 }) {
-  return prisma.suppProduct.create({
-    data: {
-      brandId: data.brandId,
-      seriesName: data.seriesName,
-      category: data.category,
-      subcategory: data.subcategory ?? null,
-      description: data.description ?? null,
-      keyFeatures: JSON.stringify(data.keyFeatures),
-      certifications: JSON.stringify(data.certifications),
-      refPriceMin: data.refPriceMin ?? null,
-      refPriceMax: data.refPriceMax ?? null,
-      sizes: JSON.stringify(data.sizes),
-      flavors: JSON.stringify(data.flavors),
-      usageTiming: data.usageTiming ?? null,
-      dosage: data.dosage ?? null,
-      cautions: data.cautions ?? null,
-      submittedBy: data.submittedBy ?? "匿名",
-      verified: 0,
-    },
+  return insert("suppProduct", {
+    brandId: data.brandId,
+    seriesName: data.seriesName,
+    category: data.category,
+    subcategory: data.subcategory ?? null,
+    description: data.description ?? null,
+    keyFeatures: JSON.stringify(data.keyFeatures),
+    certifications: JSON.stringify(data.certifications),
+    refPriceMin: data.refPriceMin ?? null,
+    refPriceMax: data.refPriceMax ?? null,
+    sizes: JSON.stringify(data.sizes),
+    flavors: JSON.stringify(data.flavors),
+    usageTiming: data.usageTiming ?? null,
+    dosage: data.dosage ?? null,
+    cautions: data.cautions ?? null,
+    submittedBy: data.submittedBy ?? "匿名",
+    scienceRating: 0,
+    verified: 0,
+    createdAt: new Date().toISOString(),
   });
 }
 
 export async function getPendingProducts() {
-  return prisma.suppProduct.findMany({
-    where: { verified: 0 },
-    include: { brand: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const rows = await findMany("suppProduct", { where: { verified: 0 } });
+  rows.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+  return attachBrand(rows);
 }
 
 export async function verifyProduct(id: number) {
-  return prisma.suppProduct.update({ where: { id }, data: { verified: 1 } });
+  return update("suppProduct", { id }, { verified: 1 });
 }
 
 // ===== 补剂服用周期 =====
@@ -143,62 +155,60 @@ export async function addSupplementCycle(args: {
   productName: string; brand?: string; category?: string;
   startDate: string; dosage?: string; notes?: string;
 }) {
-  return prisma.supplementCycle.create({
-    data: {
-      userId: DEFAULT_USER_ID,
-      productName: args.productName,
-      brand: args.brand ?? null,
-      category: args.category ?? null,
-      startDate: args.startDate,
-      dosage: args.dosage ?? null,
-      notes: args.notes ?? null,
-    },
+  return insert("supplementCycle", {
+    userId: DEFAULT_USER_ID,
+    productName: args.productName,
+    brand: args.brand ?? null,
+    category: args.category ?? null,
+    startDate: args.startDate,
+    endDate: null,
+    dosage: args.dosage ?? null,
+    notes: args.notes ?? null,
+    aiTag: null,
+    aiReason: null,
   });
 }
 
 /** 用户当前在用补剂(SupplementCycle endDate=null) */
 export async function getActiveStack() {
-  return prisma.supplementCycle.findMany({
-    where: { userId: DEFAULT_USER_ID, endDate: null },
-    orderBy: { startDate: "desc" },
+  const rows = await findMany("supplementCycle", {
+    where: (r) => r.userId === DEFAULT_USER_ID && r.endDate == null,
   });
+  rows.sort((a, b) => String(b.startDate ?? "").localeCompare(String(a.startDate ?? "")));
+  return rows;
 }
 
 export async function deleteSupplementCycle(id: number) {
-  return prisma.supplementCycle.delete({ where: { id } });
+  return deleteMany("supplementCycle", { id });
 }
 
 export async function updateStackAiTag(id: number, aiTag: string, aiReason: string) {
-  return prisma.supplementCycle.update({
-    where: { id },
-    data: { aiTag, aiReason },
-  });
+  return update("supplementCycle", { id }, { aiTag, aiReason });
 }
 
 export async function endSupplementCycle(id: number, endDate: string, notesAppend?: string) {
-  const cur = await prisma.supplementCycle.findUnique({ where: { id } });
+  const cur = await findFirst("supplementCycle", { where: { id } });
   if (!cur) return;
-  return prisma.supplementCycle.update({
-    where: { id },
-    data: {
-      endDate,
-      notes: notesAppend ? `${cur.notes ?? ""}\n${notesAppend}`.trim() : cur.notes,
-    },
+  return update("supplementCycle", { id }, {
+    endDate,
+    notes: notesAppend ? `${cur.notes ?? ""}\n${notesAppend}`.trim() : cur.notes,
   });
 }
 
 export async function getSupplementCycles(productName: string, category: string) {
-  return prisma.supplementCycle.findMany({
+  const rows = await findMany("supplementCycle", {
     where: { userId: DEFAULT_USER_ID, productName, category },
-    orderBy: { startDate: "desc" },
   });
+  rows.sort((a, b) => String(b.startDate ?? "").localeCompare(String(a.startDate ?? "")));
+  return rows;
 }
 
 export async function getActiveSupplementCycle(productName: string, category: string) {
-  return prisma.supplementCycle.findFirst({
-    where: { userId: DEFAULT_USER_ID, productName, category, endDate: null },
-    orderBy: { startDate: "desc" },
+  const rows = await findMany("supplementCycle", {
+    where: (r) => r.userId === DEFAULT_USER_ID && r.productName === productName && r.category === category && r.endDate == null,
   });
+  rows.sort((a, b) => String(b.startDate ?? "").localeCompare(String(a.startDate ?? "")));
+  return rows[0] ?? null;
 }
 
 export function parseJsonField<T>(v: string | null | undefined, def: T): T {

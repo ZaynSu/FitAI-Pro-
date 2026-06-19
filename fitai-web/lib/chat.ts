@@ -1,14 +1,14 @@
 // 模块化聊天 — 把对话写入 chat_history,各模块独立
-import { prisma, DEFAULT_USER_ID } from "./prisma";
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
+import { findMany, insert, deleteMany } from "./local-db";
+import { DEFAULT_USER_ID } from "./profile";
 
 export async function saveChat(module: string, role: "user" | "assistant" | "system", content: string) {
-  return prisma.chatHistory.create({
-    data: { userId: DEFAULT_USER_ID, module, role, content },
-  });
+  return insert("chatHistory", { userId: DEFAULT_USER_ID, module, role, content });
 }
 
 export async function loadChat(module: string, limit = 50) {
-  const rows = await prisma.chatHistory.findMany({
+  const rows = await findMany("chatHistory", {
     where: { userId: DEFAULT_USER_ID, module },
     orderBy: { id: "desc" },
     take: limit,
@@ -17,5 +17,5 @@ export async function loadChat(module: string, limit = 50) {
 }
 
 export async function clearChat(module: string) {
-  await prisma.chatHistory.deleteMany({ where: { userId: DEFAULT_USER_ID, module } });
+  await deleteMany("chatHistory", { userId: DEFAULT_USER_ID, module });
 }

@@ -1,23 +1,39 @@
 // 训练计划/日程/会话 DB 操作 — 对齐 database.py
-import { prisma, DEFAULT_USER_ID } from "./prisma";
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
+import { findMany, findFirst, insert, update, upsert, deleteMany } from "./local-db";
+import { DEFAULT_USER_ID } from "./profile";
 import { resolveDayInfoSync } from "./sessions";
 import { localTodayIso, toLocalIso } from "./dates";
 import type { ParsedPlan } from "./plan-parser";
+
+// 去掉值为 undefined 的字段(对齐 Prisma 对 undefined 的「忽略」语义)
+function defined<T extends Record<string, any>>(o: T): Partial<T> {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
+  return out as Partial<T>;
+}
+
+/** 把 schedule 行手动 join 上 plan */
+async function attachPlans(schedules: any[]): Promise<any[]> {
+  if (!schedules.length) return [];
+  const plans = await findMany("workoutPlan");
+  const byId = new Map(plans.map((p) => [p.id, p]));
+  return schedules.map((s) => ({ ...s, plan: byId.get(s.planId) ?? null }));
+}
 
 // ===== 计划 =====
 export async function savePlan(args: {
   planName: string; description?: string; planType: string;
   daysData: any; source?: string;
 }) {
-  return prisma.workoutPlan.create({
-    data: {
-      userId: DEFAULT_USER_ID,
-      planName: args.planName,
-      description: args.description ?? null,
-      planType: args.planType,
-      daysData: typeof args.daysData === "string" ? args.daysData : JSON.stringify(args.daysData),
-      source: args.source ?? "AI",
-    },
+  return insert("workoutPlan", {
+    userId: DEFAULT_USER_ID,
+    planName: args.planName,
+    description: args.description ?? null,
+    planType: args.planType,
+    daysData: typeof args.daysData === "string" ? args.daysData : JSON.stringify(args.daysData),
+    source: args.source ?? "AI",
+    createdAt: new Date().toISOString(),
   });
 }
 
@@ -35,80 +51,79 @@ export async function savePlanFromParsed(args: {
 }
 
 export async function listPlans() {
-  return prisma.workoutPlan.findMany({
-    where: { userId: DEFAULT_USER_ID },
-    orderBy: { createdAt: "desc" },
-  });
+  const rows = await findMany("workoutPlan", { where: { userId: DEFAULT_USER_ID } });
+  rows.sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+  return rows;
 }
 
 export async function getPlan(id: number) {
-  return prisma.workoutPlan.findUnique({ where: { id } });
+  return findFirst("workoutPlan", { where: { id } });
 }
 
 export async function updatePlan(id: number, args: {
   planName?: string; description?: string; planType?: string; daysData?: any;
 }) {
-  return prisma.workoutPlan.update({
-    where: { id },
-    data: {
-      planName: args.planName,
-      description: args.description,
-      planType: args.planType,
-      daysData: args.daysData ? (typeof args.daysData === "string" ? args.daysData : JSON.stringify(args.daysData)) : undefined,
-    },
-  });
+  return update("workoutPlan", { id }, defined({
+    planName: args.planName,
+    description: args.description,
+    planType: args.planType,
+    daysData: args.daysData ? (typeof args.daysData === "string" ? args.daysData : JSON.stringify(args.daysData)) : undefined,
+  }));
 }
 
 export async function deletePlan(id: number) {
-  // 关联 schedule 会因 onDelete: Cascade 自动清除
-  return prisma.workoutPlan.delete({ where: { id } });
+  // 手动级联清除关联 schedule (local-db 无 onDelete: Cascade)
+  await deleteMany("schedule", { planId: id });
+  return deleteMany("workoutPlan", { id });
 }
 
 // ===== 日程 =====
 export async function addSchedule(args: {
   planId: number; scheduleDate: string; scheduleTime: string; weekdayIndex?: number | null; notes?: string;
 }) {
-  return prisma.schedule.create({
-    data: {
-      userId: DEFAULT_USER_ID,
-      planId: args.planId,
-      scheduleDate: args.scheduleDate,
-      scheduleTime: args.scheduleTime,
-      weekdayIndex: args.weekdayIndex ?? null,
-      notes: args.notes ?? null,
-    },
+  return insert("schedule", {
+    userId: DEFAULT_USER_ID,
+    planId: args.planId,
+    scheduleDate: args.scheduleDate,
+    scheduleTime: args.scheduleTime,
+    weekdayIndex: args.weekdayIndex ?? null,
+    notes: args.notes ?? null,
+    status: "pending",
+    notifyStatus: "none",
   });
 }
 
 export async function getSchedulesInRange(startDate: string, endDate: string) {
-  return prisma.schedule.findMany({
-    where: { userId: DEFAULT_USER_ID, scheduleDate: { gte: startDate, lte: endDate } },
-    include: { plan: true },
-    orderBy: [{ scheduleDate: "asc" }, { scheduleTime: "asc" }],
+  const rows = await findMany("schedule", {
+    where: (r) => r.userId === DEFAULT_USER_ID && r.scheduleDate >= startDate && r.scheduleDate <= endDate,
   });
+  rows.sort((a, b) => {
+    if (a.scheduleDate !== b.scheduleDate) return a.scheduleDate < b.scheduleDate ? -1 : 1;
+    return String(a.scheduleTime ?? "").localeCompare(String(b.scheduleTime ?? ""));
+  });
+  return attachPlans(rows);
 }
 
 export async function deleteSchedule(id: number) {
   // 同步删掉当天 in_progress session
-  const sch = await prisma.schedule.findUnique({ where: { id } });
+  const sch = await findFirst("schedule", { where: { id } });
   if (sch && sch.scheduleDate === localTodayIso()) {
-    await prisma.workoutSession.deleteMany({
-      where: { userId: DEFAULT_USER_ID, sessionDate: sch.scheduleDate, status: "in_progress" },
-    });
+    await deleteMany("workoutSession", (r: any) =>
+      r.userId === DEFAULT_USER_ID && r.sessionDate === sch.scheduleDate && r.status === "in_progress");
   }
-  return prisma.schedule.delete({ where: { id } });
+  return deleteMany("schedule", { id });
 }
 
 export async function updateScheduleStatus(id: number, status: string) {
-  return prisma.schedule.update({ where: { id }, data: { status } });
+  return update("schedule", { id }, { status });
 }
 
 export async function updateScheduleTime(id: number, time: string) {
-  return prisma.schedule.update({ where: { id }, data: { scheduleTime: time, notifyStatus: "none" } });
+  return update("schedule", { id }, { scheduleTime: time, notifyStatus: "none" });
 }
 
 export async function markScheduleNotified(id: number) {
-  return prisma.schedule.update({ where: { id }, data: { notifyStatus: "notified" } });
+  return update("schedule", { id }, { notifyStatus: "notified" });
 }
 
 /** get_due_schedules — 今天接近/到点(提前 30 分钟内)且还没处理的待训练 */
@@ -117,17 +132,16 @@ export async function getDueSchedules() {
   // 提前 30 分钟就开始提醒("接近"训练时间)
   const d = new Date(Date.now() + 30 * 60000);
   const cutoff = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return prisma.schedule.findMany({
-    where: {
-      userId: DEFAULT_USER_ID,
-      scheduleDate: today,
-      scheduleTime: { lte: cutoff },
-      status: "pending",
-      notifyStatus: "none",
-    },
-    include: { plan: true },
-    orderBy: { scheduleTime: "asc" },
+  const rows = await findMany("schedule", {
+    where: (r) =>
+      r.userId === DEFAULT_USER_ID &&
+      r.scheduleDate === today &&
+      String(r.scheduleTime ?? "") <= cutoff &&
+      r.status === "pending" &&
+      (r.notifyStatus ?? "none") === "none",
   });
+  rows.sort((a, b) => String(a.scheduleTime ?? "").localeCompare(String(b.scheduleTime ?? "")));
+  return attachPlans(rows);
 }
 
 const MUSCLE_PARTS = ["胸", "背", "腿", "肩", "臂", "二头", "三头", "腹", "核心", "臀", "全身"];
@@ -152,11 +166,10 @@ export async function checkAdjacentMuscle(scheduleDate: string, muscleGroup: str
   const next = toLocalIso(new Date(d + MS_DAY));
   const out: Array<{ date: string; muscle: string; planName: string }> = [];
   for (const chk of [prev, next]) {
-    const list = await prisma.schedule.findMany({
-      where: { userId: DEFAULT_USER_ID, scheduleDate: chk },
-      include: { plan: true },
-    });
+    const raw = await findMany("schedule", { where: { userId: DEFAULT_USER_ID, scheduleDate: chk } });
+    const list = await attachPlans(raw);
     for (const s of list) {
+      if (!s.plan) continue;
       // 检查相邻同肌群冲突 — 这里不需要区分经期休息,日 is_rest 已经覆盖
       const di = resolveDayInfoSync(s, null);
       if (di.is_rest) continue;
@@ -172,17 +185,15 @@ export async function checkAdjacentMuscle(scheduleDate: string, muscleGroup: str
 export async function startSession(args: {
   planId?: number | null; planName?: string | null; targetMuscle?: string | null; exercises: any[];
 }) {
-  return prisma.workoutSession.create({
-    data: {
-      userId: DEFAULT_USER_ID,
-      planId: args.planId ?? null,
-      planName: args.planName ?? null,
-      sessionDate: localTodayIso(),
-      targetMuscle: args.targetMuscle ?? null,
-      exercisesData: JSON.stringify(args.exercises),
-      totalVolume: 0,
-      status: "in_progress",
-    },
+  return insert("workoutSession", {
+    userId: DEFAULT_USER_ID,
+    planId: args.planId ?? null,
+    planName: args.planName ?? null,
+    sessionDate: localTodayIso(),
+    targetMuscle: args.targetMuscle ?? null,
+    exercisesData: JSON.stringify(args.exercises),
+    totalVolume: 0,
+    status: "in_progress",
   });
 }
 
@@ -197,43 +208,36 @@ export async function updateSession(id: number, exercises: any[], notes?: string
       }
     }
   }
-  return prisma.workoutSession.update({
-    where: { id },
-    data: {
-      exercisesData: JSON.stringify(exercises),
-      totalVolume: total,
-      notes: notes ?? undefined,
-    },
-  });
+  return update("workoutSession", { id }, defined({
+    exercisesData: JSON.stringify(exercises),
+    totalVolume: total,
+    notes: notes ?? undefined,
+  }));
 }
 
 export async function finishSession(id: number, durationMinutes = 0) {
-  return prisma.workoutSession.update({
-    where: { id },
-    data: { status: "finished", durationMinutes },
-  });
+  return update("workoutSession", { id }, { status: "finished", durationMinutes });
 }
 
 export async function getSession(id: number) {
-  return prisma.workoutSession.findUnique({ where: { id } });
+  return findFirst("workoutSession", { where: { id } });
 }
 
 export async function deleteSession(id: number) {
-  return prisma.workoutSession.delete({ where: { id } });
+  return deleteMany("workoutSession", { id });
 }
 
 // ===== 用户设置 (key-value) =====
 export async function getSetting(key: string, def: string | null = null): Promise<string | null> {
-  const r = await prisma.userSetting.findUnique({
-    where: { userId_settingKey: { userId: DEFAULT_USER_ID, settingKey: key } },
-  });
+  const r = await findFirst("userSetting", { where: { userId: DEFAULT_USER_ID, settingKey: key } });
   return r?.settingValue ?? def;
 }
 
 export async function setSetting(key: string, value: string) {
-  return prisma.userSetting.upsert({
-    where: { userId_settingKey: { userId: DEFAULT_USER_ID, settingKey: key } },
-    create: { userId: DEFAULT_USER_ID, settingKey: key, settingValue: value },
-    update: { settingValue: value },
-  });
+  return upsert(
+    "userSetting",
+    { userId: DEFAULT_USER_ID, settingKey: key },
+    { userId: DEFAULT_USER_ID, settingKey: key, settingValue: value },
+    { settingValue: value },
+  );
 }

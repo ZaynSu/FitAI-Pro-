@@ -1,31 +1,44 @@
 // 训练会话/日程查询封装 — 对齐 database.py 的 list_sessions / get_today_session /
 // get_schedules_by_date / _resolve_day_info 等
-import { prisma, DEFAULT_USER_ID } from "./prisma";
-import { loadProfile } from "./profile";
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
+import { findMany, findFirst } from "./local-db";
+import { loadProfile, DEFAULT_USER_ID } from "./profile";
 import { localTodayIso } from "./dates";
 
 export async function listSessions(limit = 30) {
-  return prisma.workoutSession.findMany({
+  const rows = await findMany("workoutSession", {
     where: { userId: DEFAULT_USER_ID, status: "finished" },
-    orderBy: [{ sessionDate: "desc" }, { id: "desc" }],
-    take: limit,
   });
+  // 多键排序: sessionDate desc, id desc
+  rows.sort((a, b) => {
+    if (a.sessionDate !== b.sessionDate) return a.sessionDate < b.sessionDate ? 1 : -1;
+    return b.id - a.id;
+  });
+  return rows.slice(0, limit);
 }
 
 export async function getTodaySession() {
   const today = localTodayIso();
-  return prisma.workoutSession.findFirst({
+  return findFirst("workoutSession", {
     where: { userId: DEFAULT_USER_ID, sessionDate: today, status: "in_progress" },
     orderBy: { id: "desc" },
   });
 }
 
+/** 把 schedule 行手动 join 上 plan (local-db 不做关系连接) */
+async function attachPlans(schedules: any[]): Promise<any[]> {
+  if (!schedules.length) return [];
+  const plans = await findMany("workoutPlan");
+  const byId = new Map(plans.map((p) => [p.id, p]));
+  return schedules.map((s) => ({ ...s, plan: byId.get(s.planId) ?? null }));
+}
+
 export async function getSchedulesByDate(date: string) {
-  return prisma.schedule.findMany({
+  const rows = await findMany("schedule", {
     where: { userId: DEFAULT_USER_ID, scheduleDate: date },
-    include: { plan: true },
-    orderBy: { scheduleTime: "asc" },
   });
+  rows.sort((a, b) => String(a.scheduleTime ?? "").localeCompare(String(b.scheduleTime ?? "")));
+  return attachPlans(rows);
 }
 
 export interface ResolvedDay {

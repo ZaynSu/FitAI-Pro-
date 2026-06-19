@@ -1,7 +1,8 @@
 // AI 用户记忆机制 v1 — Prompt 工程
 // 把档案/进阶档案/最近训练/经期状态/在用补剂等数据注入 system prompt
-import { prisma, DEFAULT_USER_ID } from "./prisma";
-import { loadProfile, loadAdvancedProfile } from "./profile";
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
+import { findMany } from "./local-db";
+import { loadProfile, loadAdvancedProfile, DEFAULT_USER_ID } from "./profile";
 import { isNearPeriod } from "./period";
 
 export async function buildUserMemoryPrompt(): Promise<string> {
@@ -9,19 +10,19 @@ export async function buildUserMemoryPrompt(): Promise<string> {
   if (!profile) return "用户档案为空 — 这是一位新用户。";
 
   const adv = await loadAdvancedProfile();
-  const recentSessions = await prisma.workoutSession.findMany({
+  const recentSessions = await findMany("workoutSession", {
     where: { userId: DEFAULT_USER_ID },
     orderBy: { sessionDate: "desc" },
     take: 5,
   });
-  const activeSupp = await prisma.supplementCycle.findMany({
-    where: { userId: DEFAULT_USER_ID, endDate: null },
+  const activeSupp = (await findMany("supplementCycle", {
+    where: (r) => r.userId === DEFAULT_USER_ID && r.endDate == null,
     take: 10,
-  });
-  const ownedEquipment = await prisma.equipmentRating.findMany({
+  }));
+  const ownedEquipment = (await findMany("equipmentRating", {
     where: { userId: DEFAULT_USER_ID, isOwned: 1 },
     take: 10,
-  });
+  }));
 
   const lines: string[] = [
     "你是 FitAI 的专属 AI 教练。下面是当前用户的完整档案 —— 在回答任何问题时,基于这些信息做个性化回答。",
