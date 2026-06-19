@@ -65,8 +65,16 @@ export function InjuryForm() {
         </div>
       </form>
 
+      {/* 评估中 — 结果区醒目转圈 */}
+      {pending && (
+        <section className="card border-rose-brand/40 flex items-center gap-3">
+          <span className="inline-block w-5 h-5 border-2 border-rose-brand border-t-transparent rounded-full animate-spin shrink-0" />
+          <span className="text-slate-300 text-sm">🩺 AI 康复师正在评估中…（约 10-30 秒），请稍候</span>
+        </section>
+      )}
+
       {/* AI 评估结果 — 一次性显示在下方 */}
-      {result && (
+      {!pending && result && (
         <section className="card border-rose-brand/40">
           <div className="card-title text-rose-brand">🩺 AI 康复师评估结果</div>
           <pre className="whitespace-pre-wrap text-slate-200 text-sm leading-relaxed mt-2">{result}</pre>

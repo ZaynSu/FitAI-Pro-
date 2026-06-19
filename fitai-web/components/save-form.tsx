@@ -11,6 +11,8 @@ interface SaveFormProps {
   resetOnSuccess?: boolean;
   /** 保存成功回调(给 CollapsibleSection 收起表单用) */
   onSuccess?: () => void;
+  /** 进行中提示文案(默认「保存中…」;AI 等待类可改成「评估中…」) */
+  pendingMsg?: string;
 }
 
 /**
@@ -26,6 +28,7 @@ export function SaveForm({
   className,
   resetOnSuccess = false,
   onSuccess,
+  pendingMsg = "保存中…",
 }: SaveFormProps) {
   const [pending, startTransition] = useTransition();
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
@@ -58,7 +61,7 @@ export function SaveForm({
       <form onSubmit={handleSubmit} className={className} aria-busy={pending} style={pending ? { opacity: 0.7, pointerEvents: "none" } : undefined}>
         {children}
       </form>
-      <Toast pending={pending} toast={toast} />
+      <Toast pending={pending} toast={toast} pendingMsg={pendingMsg} />
     </>
   );
 }
@@ -66,9 +69,11 @@ export function SaveForm({
 function Toast({
   pending,
   toast,
+  pendingMsg = "保存中…",
 }: {
   pending: boolean;
   toast: { type: "ok" | "err"; msg: string } | null;
+  pendingMsg?: string;
 }) {
   if (!pending && !toast) return null;
   const bg = pending
@@ -79,7 +84,7 @@ function Toast({
   const content = pending ? (
     <span className="inline-flex items-center gap-2">
       <span className="inline-block w-4 h-4 border-2 border-ink-950 border-t-transparent rounded-full animate-spin" />
-      保存中…
+      {pendingMsg}
     </span>
   ) : (
     toast?.msg
