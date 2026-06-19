@@ -1,5 +1,4 @@
-"use server";
-import { revalidatePath } from "next/cache";
+// 辅助工具模块操作 — 客户端函数(原 Server Action,静态导出无服务端)。
 import {
   addEquipRating, likeEquipRating,
   addEquipBrandUnverified, addEquipProductUnverified, verifyEquipProduct,
@@ -30,14 +29,12 @@ export async function submitEquipRatingAction(formData: FormData) {
     dim4Score: num(formData.get("dim4"), 7),
     dim5Score: num(formData.get("dim5"), 7),
   });
-  revalidatePath("/equipment");
 }
 
 export async function likeEquipRatingAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await likeEquipRating(id);
-  revalidatePath("/equipment");
 }
 
 // ===== 提交新装备 =====
@@ -69,12 +66,10 @@ export async function submitEquipProductAction(formData: FormData) {
     priceRange: s(formData.get("priceRange")),
     submittedBy: s(formData.get("submitter")) || "匿名",
   });
-  revalidatePath("/equipment");
 }
 
 export async function verifyEquipProductAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await verifyEquipProduct(id);
-  revalidatePath("/equipment");
 }

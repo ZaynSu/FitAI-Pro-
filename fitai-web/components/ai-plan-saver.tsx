@@ -1,16 +1,18 @@
 "use client";
 
-import { useState, useMemo, useTransition, type FormEvent } from "react";
+import { useState, useMemo, type FormEvent } from "react";
 import { savePlanFromAiAction } from "@/app/training/actions";
 
 const WEEKDAY_NAMES = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
 interface DayData { muscle_group: string; is_rest: boolean; exercises: { name: string; sets: number; reps: string }[] }
 
-export function AiPlanSaver({ aiText, userQuestion, parsed }: {
+export function AiPlanSaver({ aiText, userQuestion, parsed, onSaved }: {
   aiText: string;
   userQuestion: string;
   parsed: { plan_type: string; days_data: Record<string, DayData> };
+  /** 保存成功后通知父页面刷新（计划库才能看到新计划） */
+  onSaved?: () => void;
 }) {
   const totalEx = useMemo(() => Object.values(parsed.days_data).reduce((a, d) => a + (d.exercises?.length ?? 0), 0), [parsed]);
   const [keep, setKeep] = useState<Record<string, boolean>>(() => {
@@ -30,7 +32,7 @@ export function AiPlanSaver({ aiText, userQuestion, parsed }: {
     return `AI计划_${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}_${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
   });
 
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
 
   const toggleAll = (v: boolean) => {
@@ -44,11 +46,11 @@ export function AiPlanSaver({ aiText, userQuestion, parsed }: {
     e.preventDefault();
     if (pending || saved) return;
     const fd = new FormData(e.currentTarget);
-    startTransition(() => {
-      Promise.resolve(savePlanFromAiAction(fd))
-        .then(() => setSaved(true))
-        .catch(() => setSaved(false));
-    });
+    setPending(true);
+    Promise.resolve(savePlanFromAiAction(fd))
+      .then(() => { setSaved(true); onSaved?.(); })
+      .catch(() => setSaved(false))
+      .finally(() => setPending(false));
   };
 
   if (!totalEx) {

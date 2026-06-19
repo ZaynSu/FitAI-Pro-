@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 /**
  * 2 步确认按钮 — 独立组件,不依赖父 form。
@@ -21,22 +21,23 @@ export function ConfirmButton({
   successMsg?: string;
 }) {
   const [armed, setArmed] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const fire = () => {
-    startTransition(() => {
-      Promise.resolve(action())
-        .then(() => {
-          setToast(successMsg);
-          setArmed(false);
-          setTimeout(() => setToast(null), 2500);
-        })
-        .catch((e: any) => {
-          setToast(`❌ ${e?.message ?? "操作失败"}`);
-          setTimeout(() => setToast(null), 4000);
-        });
-    });
+    if (pending) return;
+    setPending(true);
+    Promise.resolve(action())
+      .then(() => {
+        setToast(successMsg);
+        setArmed(false);
+        setTimeout(() => setToast(null), 2500);
+      })
+      .catch((e: any) => {
+        setToast(`❌ ${e?.message ?? "操作失败"}`);
+        setTimeout(() => setToast(null), 4000);
+      })
+      .finally(() => setPending(false));
   };
 
   if (!armed) {
@@ -57,7 +58,7 @@ export function ConfirmButton({
         {pending ? "处理中…" : `⚠️ ${confirmLabel}`}
       </button>
       {toast && (
-        <div className="fixed z-50 top-4 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl bg-mint-brand/90 text-ink-950 font-bold shadow-glow">
+        <div className="fixed z-50 top-20 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl bg-mint-brand/90 text-ink-950 font-bold shadow-glow">
           {toast}
         </div>
       )}

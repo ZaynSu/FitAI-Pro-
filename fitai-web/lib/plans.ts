@@ -194,6 +194,7 @@ export async function startSession(args: {
     exercisesData: JSON.stringify(args.exercises),
     totalVolume: 0,
     status: "in_progress",
+    createdAt: new Date().toISOString(),
   });
 }
 

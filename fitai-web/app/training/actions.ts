@@ -1,17 +1,16 @@
-"use server";
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+// 力量训练模块操作 — 客户端函数(原 Server Action,静态导出无服务端)。
+// Prisma 直查改 local-db;去 revalidatePath / redirect(由调用方 reload / router 处理)。
 import {
-  savePlan, savePlanFromParsed, deletePlan, updatePlan,
+  savePlan, deletePlan, updatePlan,
   addSchedule, deleteSchedule, updateScheduleStatus, updateScheduleTime, markScheduleNotified,
-  startSession, updateSession, finishSession, deleteSession, getPlan,
-  setSetting, getSetting, checkAdjacentMuscle,
+  startSession, updateSession, finishSession, deleteSession, getPlan, getSession,
+  setSetting, getSetting,
 } from "@/lib/plans";
+import { findFirst, findMany, update } from "@/lib/local-db";
 import { parseAiPlanSmart } from "@/lib/plan-parser";
-import { predictPeriodDateSet, getMenstrualCycle, isNearPeriod, addMenstrualLog, updateMenstrualLogEnd, getRecentMenstrualLogs } from "@/lib/period";
-import { loadProfile } from "@/lib/profile";
+import { predictPeriodDateSet, getMenstrualCycle, addMenstrualLog, updateMenstrualLogEnd, getRecentMenstrualLogs } from "@/lib/period";
+import { loadProfile, DEFAULT_USER_ID } from "@/lib/profile";
 import { getSchedulesInRange } from "@/lib/plans";
-import { prisma, DEFAULT_USER_ID } from "@/lib/prisma";
 import { localTodayIso, toLocalIso, localDateBefore, localTimeHM } from "@/lib/dates";
 
 function s(v: FormDataEntryValue | null): string {
@@ -79,7 +78,6 @@ export async function savePlanFromAiAction(formData: FormData) {
     daysData: finalDays,
     source: "AI",
   });
-  revalidatePath("/training");
 }
 
 // ===== 手动计划:新建/编辑/删除 =====
@@ -96,7 +94,6 @@ export async function createManualPlanAction(formData: FormData) {
     daysData: daysJson,
     source: "手动",
   });
-  revalidatePath("/training");
 }
 
 export async function updatePlanAction(formData: FormData) {
@@ -109,20 +106,17 @@ export async function updatePlanAction(formData: FormData) {
     planType: s(formData.get("planType")) || undefined,
     daysData: daysJson || undefined,
   });
-  revalidatePath("/training");
 }
 
 export async function deletePlanAction(formData: FormData) {
   const id = n(formData.get("id"));
   if (!id) return;
   await deletePlan(id);
-  revalidatePath("/training");
 }
 
 // ===== 日程 =====
 export async function setDefaultTimeAction(formData: FormData) {
   await setSetting("default_workout_time", s(formData.get("time")) || "18:00");
-  revalidatePath("/training");
 }
 
 export async function quickScheduleAction(formData: FormData) {
@@ -145,8 +139,6 @@ export async function quickScheduleAction(formData: FormData) {
     }
   }
   await addSchedule({ planId, scheduleDate, scheduleTime, weekdayIndex, notes });
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 export async function batchScheduleAction(formData: FormData) {
@@ -186,17 +178,12 @@ export async function batchScheduleAction(formData: FormData) {
       });
     }
   }
-  revalidatePath("/training");
-  revalidatePath("/");
 }
-
 
 export async function deleteScheduleAction(formData: FormData) {
   const id = n(formData.get("id"));
   if (!id) return;
   await deleteSchedule(id);
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 export async function updateScheduleStatusAction(formData: FormData) {
@@ -205,28 +192,25 @@ export async function updateScheduleStatusAction(formData: FormData) {
   if (!id) return;
   await updateScheduleStatus(id, status);
   await markScheduleNotified(id);
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 export async function delayScheduleAction(formData: FormData) {
   const id = n(formData.get("id"));
   const minutes = n(formData.get("minutes"), 30);
   if (!id) return;
-  const sch = await prisma.schedule.findUnique({ where: { id } });
+  const sch = await findFirst("schedule", { where: { id } });
   if (!sch) return;
-  const [h, m] = sch.scheduleTime.split(":").map(Number);
+  const [h, m] = String(sch.scheduleTime).split(":").map(Number);
   const total = (h * 60 + m + minutes) % (24 * 60);
   const newTime = `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   await updateScheduleTime(id, newTime);
-  revalidatePath("/training");
 }
 
 // ===== 经期决策 (训练页顶部弹窗) =====
 export async function periodDecisionAction(formData: FormData) {
   const decision = s(formData.get("decision")); // rest / continue / started / ended
   const today = localTodayIso();
-  const todaySchs = await prisma.schedule.findMany({
+  const todaySchs = await findMany("schedule", {
     where: { userId: DEFAULT_USER_ID, scheduleDate: today, status: "pending" },
   });
   if (decision === "rest" || decision === "started") {
@@ -245,20 +229,20 @@ export async function periodDecisionAction(formData: FormData) {
       await updateMenstrualLogEnd(logs[0].id, endDate);
     }
   }
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 // ===== 训练会话 =====
 export async function startFromScheduleAction(formData: FormData) {
   const scheduleId = n(formData.get("scheduleId"));
   if (!scheduleId) return;
-  const sch = await prisma.schedule.findUnique({ where: { id: scheduleId }, include: { plan: true } });
-  if (!sch?.plan) return;
+  const sch = await findFirst("schedule", { where: { id: scheduleId } });
+  if (!sch) return;
+  const plan = await getPlan(sch.planId);
+  if (!plan) return;
   let day: any = {};
   try {
-    const days = JSON.parse(sch.plan.daysData);
-    if (sch.plan.planType === "weekly") {
+    const days = JSON.parse(plan.daysData);
+    if (plan.planType === "weekly") {
       const widx = sch.weekdayIndex ?? 0;
       day = days[String(widx)] ?? {};
     } else {
@@ -274,14 +258,12 @@ export async function startFromScheduleAction(formData: FormData) {
     set_logs: Array.from({ length: Number(ex.sets) || 3 }, () => ({ done: false, actual_reps: 0, actual_weight: 0 })),
   }));
   await startSession({
-    planId: sch.plan.id,
-    planName: sch.plan.planName,
+    planId: plan.id,
+    planName: plan.planName,
     targetMuscle: day.muscle_group ?? "",
     exercises,
   });
   await updateScheduleStatus(scheduleId, "completed");
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 export async function startFromPlanAction(formData: FormData) {
@@ -319,8 +301,6 @@ export async function startFromPlanAction(formData: FormData) {
     exercises,
   });
   await updateScheduleStatus(sch.id, "completed");
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 export async function saveSessionAction(formData: FormData) {
@@ -328,7 +308,7 @@ export async function saveSessionAction(formData: FormData) {
   const finish = s(formData.get("finish")) === "1";
   const notes = s(formData.get("notes"));
   if (!sessionId) return;
-  const sess = await prisma.workoutSession.findUnique({ where: { id: sessionId } });
+  const sess = await getSession(sessionId);
   if (!sess) return;
   const exercises = JSON.parse(sess.exercisesData);
 
@@ -347,34 +327,30 @@ export async function saveSessionAction(formData: FormData) {
   }
   await updateSession(sessionId, exercises, notes);
   if (finish) {
-    const start = sess.createdAt.getTime();
+    const start = new Date(sess.createdAt).getTime();
     const dur = Math.round((Date.now() - start) / 60000);
     await finishSession(sessionId, dur);
   }
-  revalidatePath("/training");
-  revalidatePath("/");
-  // 完成训练 → 直接跳到训后总结 tab(redirect 必须在 try/catch 外,它会抛 NEXT_REDIRECT)
-  if (finish) redirect("/training?tab=report");
+  // 完成训练后跳「训后总结」由调用方(打卡组件)用 router 处理
 }
 
 export async function abandonSessionAction(formData: FormData) {
   const id = n(formData.get("id"));
   if (!id) return;
   await deleteSession(id);
-  revalidatePath("/training");
-  revalidatePath("/");
 }
 
 // ===== 训后 AI 总结(DeepSeek) =====
 export async function generateSessionReportAction(formData: FormData) {
   const id = n(formData.get("sessionId"));
   if (!id) return;
-  const session = await prisma.workoutSession.findUnique({ where: { id } });
+  const session = await getSession(id);
   if (!session) return;
 
   const { computeSessionIntensity } = await import("@/lib/intensity");
   const { chat, isConfigured } = await import("@/lib/deepseek");
   const { buildUserMemoryPrompt } = await import("@/lib/memory");
+  const { stripMarkdown } = await import("@/lib/strip-markdown");
 
   let exs: any[] = [];
   try { exs = JSON.parse(session.exercisesData); } catch {}
@@ -389,15 +365,15 @@ export async function generateSessionReportAction(formData: FormData) {
 
   let summary = "";
   if (!isConfigured()) {
-    summary = `[未配置 DEEPSEEK_API_KEY,以下为本地分析]\n训练量 ${stats.totalVolume} kg·rep · ${stats.totalWorkingSets} 工作组 · 负荷:${stats.loadGrade}\n各肌群:${stats.muscleStats.map((m) => `${m.muscle}(${m.workingSets}组 疲劳${m.fatigueLevel}/10)`).join(" / ")}`;
+    summary = `[未配置 AI 密钥,以下为本地分析]\n训练量 ${stats.totalVolume} kg·rep · ${stats.totalWorkingSets} 工作组 · 负荷:${stats.loadGrade}\n各肌群:${stats.muscleStats.map((m) => `${m.muscle}(${m.workingSets}组 疲劳${m.fatigueLevel}/10)`).join(" / ")}`;
   } else {
     try {
       const memory = await buildUserMemoryPrompt();
       const setsText = sets.map((s) => `${s.exerciseName} ${s.weightKg}kg × ${s.reps}`).join("\n");
       const muscleText = stats.muscleStats.map((m) => `${m.muscle}:${m.workingSets}组/${Math.round(m.volume)}kg·rep (疲劳 ${m.fatigueLevel}/10)`).join("; ");
-      summary = await chat({
+      const raw = await chat({
         messages: [
-          { role: "system", content: memory },
+          { role: "system", content: memory + "\n\n请用纯文本回答,不要使用任何 Markdown 符号(#、*、`)。" },
           {
             role: "user",
             content:
@@ -410,6 +386,7 @@ export async function generateSessionReportAction(formData: FormData) {
         ],
         temperature: 0.6,
       });
+      summary = stripMarkdown(raw);
     } catch (e: any) {
       summary = `[AI 调用失败] ${e.message}`;
     }
@@ -418,9 +395,5 @@ export async function generateSessionReportAction(formData: FormData) {
   const fatigueMap: Record<string, number> = {};
   for (const m of stats.muscleStats) fatigueMap[m.muscle] = m.fatigueLevel;
 
-  await prisma.workoutSession.update({
-    where: { id },
-    data: { aiReport: JSON.stringify({ summary, fatigueMap, stats }) },
-  });
-  revalidatePath("/training");
+  await update("workoutSession", { id }, { aiReport: JSON.stringify({ summary, fatigueMap, stats }) });
 }

@@ -1,9 +1,13 @@
+"use client";
 // 训练提醒横幅 — 接近/到点的待训练日程
-// 服务端组件:首页 + 训练页共用。开始训练 / 推迟30分钟 / 跳过本次
+// 首页 + 训练页共用。开始训练 / 推迟30分钟 / 跳过本次
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { startFromScheduleAction, delayScheduleAction, updateScheduleStatusAction } from "@/app/training/actions";
+import { ActionButton } from "./action-button";
 
-export function TrainingReminders({ dueSchedules, gender }: { dueSchedules: any[]; gender?: string | null }) {
+export function TrainingReminders({ dueSchedules, gender, onChanged }: { dueSchedules: any[]; gender?: string | null; onChanged?: () => void }) {
+  const router = useRouter();
   const items = dueSchedules
     .map((s) => {
       let di: any = {};
@@ -28,20 +32,30 @@ export function TrainingReminders({ dueSchedules, gender }: { dueSchedules: any[
             今天练:<span className="pill bg-mint-brand/15 border border-mint-brand/30 text-mint-brand text-xs ml-1">{day?.muscle_group ?? "训练"}</span> · 准备开始训练
           </div>
           <div className="grid grid-cols-3 gap-2 mt-3">
-            <form action={startFromScheduleAction}>
-              <input type="hidden" name="scheduleId" value={s.id} />
-              <button className="btn-primary w-full">✅ 开始训练</button>
-            </form>
-            <form action={delayScheduleAction}>
-              <input type="hidden" name="id" value={s.id} />
-              <input type="hidden" name="minutes" value="30" />
-              <button className="btn-ghost w-full">⏰ 推迟30分</button>
-            </form>
-            <form action={updateScheduleStatusAction}>
-              <input type="hidden" name="id" value={s.id} />
-              <input type="hidden" name="status" value="skipped" />
-              <button className="btn-ghost w-full text-rose-brand/80">❌ 跳过</button>
-            </form>
+            <ActionButton
+              action={startFromScheduleAction}
+              fields={{ scheduleId: s.id }}
+              onDone={() => { onChanged?.(); router.push("/training?tab=today"); }}
+              className="btn-primary w-full"
+            >
+              ✅ 开始训练
+            </ActionButton>
+            <ActionButton
+              action={delayScheduleAction}
+              fields={{ id: s.id, minutes: 30 }}
+              onDone={onChanged}
+              className="btn-ghost w-full"
+            >
+              ⏰ 推迟30分
+            </ActionButton>
+            <ActionButton
+              action={updateScheduleStatusAction}
+              fields={{ id: s.id, status: "skipped" }}
+              onDone={onChanged}
+              className="btn-ghost w-full text-rose-brand/80"
+            >
+              ❌ 跳过
+            </ActionButton>
           </div>
           <Link href="/training?tab=today" className="text-xs text-cyan-brand mt-2 inline-block">→ 去今日训练</Link>
         </div>

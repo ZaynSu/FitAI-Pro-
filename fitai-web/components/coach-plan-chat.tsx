@@ -16,11 +16,14 @@ export function CoachPlanChat({
   initial,
   starters,
   initialLatest,
+  onSaved,
 }: {
   initial: Msg[];
   starters: string[];
   /** 服务端预解析的最近一轮(页面加载时若历史里已有计划) */
   initialLatest?: { aiText: string; userText: string } | null;
+  /** 保存计划成功后刷新页面数据(计划库) */
+  onSaved?: () => void;
 }) {
   const [latest, setLatest] = useState<{ aiText: string; userText: string } | null>(initialLatest ?? null);
 
@@ -43,7 +46,7 @@ export function CoachPlanChat({
       />
       {/* AiPlanSaver 用 latest 作 key — 每轮新回复重建,重置内部勾选/保存状态 */}
       {hasPlan && parsed && (
-        <AiPlanSaver key={latest!.aiText.slice(0, 32)} aiText={latest!.aiText} userQuestion={latest!.userText} parsed={parsed} />
+        <AiPlanSaver key={latest!.aiText.slice(0, 32)} aiText={latest!.aiText} userQuestion={latest!.userText} parsed={parsed} onSaved={onSaved} />
       )}
     </div>
   );
