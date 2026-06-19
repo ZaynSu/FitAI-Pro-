@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 interface SaveFormProps {
   action: (formData: FormData) => Promise<void> | void;
@@ -30,45 +30,49 @@ export function SaveForm({
   onSuccess,
   pendingMsg = "保存中…",
 }: SaveFormProps) {
-  const [pending, startTransition] = useTransition();
+  // 关键: 用显式 busy 状态而非 useTransition。
+  // useTransition 的 isPending 只跟踪同步渲染,对 await 一个长耗时(10-30s)的 AI 请求
+  // 几乎立刻就变回 false,导致转圈"闪一下就没"。busy 手动在 await 前后置真/置假,
+  // 才能让加载反馈完整持续到请求返回。
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (pending) return; // 防止提交中重复点击
+    if (busy) return; // 防止提交中重复点击
     const form = e.currentTarget;
-    // 关键: 在 startTransition 前同步捕获 FormData,确保拿到用户填的所有值
+    // 同步捕获 FormData,确保拿到用户填的所有值
     const fd = new FormData(form);
-    startTransition(() => {
-      Promise.resolve(action(fd))
-        .then(() => {
-          setToast({ type: "ok", msg: successMsg });
-          if (resetOnSuccess) form.reset();
-          setTimeout(() => setToast(null), 2500);
-          onSuccess?.();
-        })
-        .catch((err: any) => {
-          setToast({ type: "err", msg: `❌ ${err?.message ?? "保存失败"}` });
-          setTimeout(() => setToast(null), 4000);
-        });
-    });
+    setBusy(true);
+    Promise.resolve(action(fd))
+      .then(() => {
+        setToast({ type: "ok", msg: successMsg });
+        if (resetOnSuccess) form.reset();
+        setTimeout(() => setToast(null), 2500);
+        onSuccess?.();
+      })
+      .catch((err: any) => {
+        setToast({ type: "err", msg: `❌ ${err?.message ?? "保存失败"}` });
+        setTimeout(() => setToast(null), 4000);
+      })
+      .finally(() => setBusy(false));
   };
 
   return (
     <>
       {/* 不用 fieldset disabled — 那会把 input 排除出 FormData(虽然这里已提前捕获,
           但去掉更稳妥)。pending 时按 aria-busy + 透明度提示,handleSubmit 内部守卫防双击 */}
-      <form onSubmit={handleSubmit} className={className} aria-busy={pending} style={pending ? { opacity: 0.7, pointerEvents: "none" } : undefined}>
+      <form onSubmit={handleSubmit} className={className} aria-busy={busy} style={busy ? { opacity: 0.7, pointerEvents: "none" } : undefined}>
         {children}
       </form>
       {/* 就地加载横幅 — 紧贴按钮下方,确保用户点完一定看得到(顶部 fixed toast 会被标题栏挡住) */}
-      {pending && (
+      {busy && (
         <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-cyan-brand/50 bg-cyan-brand/10 px-4 py-4 text-cyan-brand font-bold animate-pulse">
           <span className="inline-block w-5 h-5 border-2 border-cyan-brand border-t-transparent rounded-full animate-spin shrink-0" />
           {pendingMsg}
         </div>
       )}
-      <Toast pending={pending} toast={toast} pendingMsg={pendingMsg} />
+      <Toast pending={busy} toast={toast} pendingMsg={pendingMsg} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { assessInjuryAction } from "@/app/injury/actions";
 
@@ -16,7 +16,8 @@ const TRIGGERS = ["训练中突然受伤", "训练后逐渐出现", "长期积�
  */
 export function InjuryForm() {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  // 显式 busy 状态 — 见 SaveForm 注释:useTransition 跟不住长耗时 AI 请求,转圈会闪掉。
+  const [pending, setPending] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [painLevel, setPainLevel] = useState(4);
 
@@ -24,9 +25,12 @@ export function InjuryForm() {
     e.preventDefault();
     if (pending) return;
     const fd = new FormData(e.currentTarget);
-    startTransition(() => {
-      assessInjuryAction(fd).then(setResult).catch((err) => setResult(`[评估失败] ${err?.message ?? err}`));
-    });
+    setResult(null);
+    setPending(true);
+    assessInjuryAction(fd)
+      .then(setResult)
+      .catch((err) => setResult(`[评估失败] ${err?.message ?? err}`))
+      .finally(() => setPending(false));
   };
 
   return (

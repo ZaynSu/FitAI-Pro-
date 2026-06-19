@@ -428,7 +428,7 @@ function RatingForm({ allCats, userName }: { allCats: string[]; userName: string
         {[1, 2, 3, 4, 5].map((i) => (
           <label key={i} className="block">
             <span className="label">维度 {i}</span>
-            <input type="number" name={`dim${i}`} min={1} max={10} defaultValue={7} className="input" />
+            <input type="number" name={`dim${i}`} min={1} max={10} placeholder="1-10" className="input" />
           </label>
         ))}
       </div>
