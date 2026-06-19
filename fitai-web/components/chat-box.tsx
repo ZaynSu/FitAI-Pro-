@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { runChat, clearChatModule } from "@/lib/ai-chat";
 
 interface Msg { role: "user" | "assistant"; content: string }
 
@@ -40,23 +41,11 @@ export function ChatBox({
     setMessages([...next, { role: "assistant", content: "" }]);
     setLoading(true);
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ module, messages: next, save: true }),
-      });
-      if (!res.body) throw new Error("无响应体");
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let acc = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        acc += dec.decode(value, { stream: true });
-        setMessages([...next, { role: "assistant", content: acc }]);
-      }
-      // 流式完成 → 通知父组件最新一轮(用于训练页即时解析计划)
-      if (acc) onResponse?.(acc, content);
+      // 方案甲:手机经 CapacitorHttp 原生直发,非流式,一次性取回完整回复
+      const reply = await runChat(module, next, { save: true });
+      setMessages([...next, { role: "assistant", content: reply }]);
+      // 回复完成 → 通知父组件最新一轮(用于训练页即时解析计划)
+      if (reply) onResponse?.(reply, content);
     } catch (e: any) {
       setMessages([...next, { role: "assistant", content: `[请求失败] ${e.message}` }]);
     } finally {
@@ -66,7 +55,7 @@ export function ChatBox({
 
   const clearAll = async () => {
     if (!confirm("清空全部对话?")) return;
-    await fetch(`/api/chat/clear?module=${module}`, { method: "POST" });
+    await clearChatModule(module);
     setMessages([]);
   };
 

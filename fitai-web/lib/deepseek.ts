@@ -1,17 +1,18 @@
 // DeepSeek API 客户端（OpenAI 兼容协议）
 // 文档: https://api-docs.deepseek.com/
 
-const BASE = process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
-const KEY = process.env.DEEPSEEK_API_KEY ?? "";
-const TEXT_MODEL = process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
+// 移动端(静态导出 + Capacitor)里运行在浏览器侧,只有 NEXT_PUBLIC_* 会被打进包。
+// 优先读 NEXT_PUBLIC_*,回退到服务端变量(本地 next dev / 全栈分支仍可用)。
+const BASE = process.env.NEXT_PUBLIC_DEEPSEEK_BASE_URL ?? process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com";
+const KEY = process.env.NEXT_PUBLIC_DEEPSEEK_API_KEY ?? process.env.DEEPSEEK_API_KEY ?? "";
+const TEXT_MODEL = process.env.NEXT_PUBLIC_DEEPSEEK_MODEL ?? process.env.DEEPSEEK_MODEL ?? "deepseek-chat";
 
 // ===== 视觉服务(独立 provider) =====
 // DeepSeek 官方 API 不支持图片输入,体态评估单独走一个支持多模态的 provider。
 // 默认配置为阿里云百炼(通义千问 VL),OpenAI 兼容协议 + base64 data URL。
-// 用户只需在 .env 填 VISION_API_KEY 即可启用;留空则体态评估走示例结果。
-const VISION_BASE = process.env.VISION_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1";
-const VISION_KEY = process.env.VISION_API_KEY ?? "";
-const VISION_MODEL = process.env.VISION_MODEL ?? "qwen-vl-max";
+const VISION_BASE = process.env.NEXT_PUBLIC_VISION_BASE_URL ?? process.env.VISION_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1";
+const VISION_KEY = process.env.NEXT_PUBLIC_VISION_API_KEY ?? process.env.VISION_API_KEY ?? "";
+const VISION_MODEL = process.env.NEXT_PUBLIC_VISION_MODEL ?? process.env.VISION_MODEL ?? "qwen-vl-max";
 
 export type ChatRole = "system" | "user" | "assistant";
 export interface ChatMessage {

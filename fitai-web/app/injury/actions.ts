@@ -1,15 +1,11 @@
-"use server";
-import { revalidatePath } from "next/cache";
+// 症状表单评估 — 客户端函数(原 Server Action,静态导出无服务端)。
+// 直接调用 AI 返回评估文本(同时把 Q&A 存入 injury 对话历史,
+// 这样「深度筛查」tab 能继承上下文继续追问)。
 import { saveChat } from "@/lib/chat";
 import { chat, isConfigured } from "@/lib/deepseek";
 import { buildUserMemoryPrompt } from "@/lib/memory";
 import { SYSTEM_PROMPTS } from "@/lib/prompts";
 
-/**
- * 症状表单评估 — 直接调用 AI 返回评估文本(同时把 Q&A 存入 injury 对话历史,
- * 这样「深度筛查」tab 能继承上下文继续追问)。
- * 返回的文本由前端一次性显示在表单下方。
- */
 export async function assessInjuryAction(formData: FormData): Promise<string> {
   const area = String(formData.get("area") || "");
   const painType = String(formData.get("painType") || "");
@@ -32,7 +28,7 @@ export async function assessInjuryAction(formData: FormData): Promise<string> {
   await saveChat("injury", "user", question);
 
   if (!isConfigured()) {
-    const tip = "（未配置 DEEPSEEK_API_KEY，无法调用 AI 评估。请在 fitai-web/.env 填入后重启。）";
+    const tip = "（未配置 DeepSeek 密钥，无法调用 AI 评估。）";
     await saveChat("injury", "assistant", tip);
     return tip;
   }
@@ -54,6 +50,5 @@ export async function assessInjuryAction(formData: FormData): Promise<string> {
 
   // 存 AI 回复 → 深度筛查 tab 继承上下文
   await saveChat("injury", "assistant", reply);
-  revalidatePath("/injury");
   return reply;
 }
