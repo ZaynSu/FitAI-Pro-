@@ -61,6 +61,13 @@ export function SaveForm({
       <form onSubmit={handleSubmit} className={className} aria-busy={pending} style={pending ? { opacity: 0.7, pointerEvents: "none" } : undefined}>
         {children}
       </form>
+      {/* 就地加载横幅 — 紧贴按钮下方,确保用户点完一定看得到(顶部 fixed toast 会被标题栏挡住) */}
+      {pending && (
+        <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-cyan-brand/50 bg-cyan-brand/10 px-4 py-4 text-cyan-brand font-bold animate-pulse">
+          <span className="inline-block w-5 h-5 border-2 border-cyan-brand border-t-transparent rounded-full animate-spin shrink-0" />
+          {pendingMsg}
+        </div>
+      )}
       <Toast pending={pending} toast={toast} pendingMsg={pendingMsg} />
     </>
   );
@@ -93,7 +100,7 @@ function Toast({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed z-50 top-4 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl shadow-glow font-bold text-base text-ink-950 ${bg}`}
+      className={`fixed z-50 top-20 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl shadow-glow font-bold text-base text-ink-950 ${bg}`}
       style={{ animation: "fadeIn .2s ease-out" }}
     >
       {content}

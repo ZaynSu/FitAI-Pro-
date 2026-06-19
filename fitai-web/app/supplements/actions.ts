@@ -1,5 +1,5 @@
-"use server";
-import { revalidatePath } from "next/cache";
+// 补剂模块操作 — 客户端函数(原 Server Action,静态导出无服务端)。
+// 去掉 revalidatePath;页面改由 useLocalData 的 reload() 刷新。
 import { addRating, likeRating, addSupplementCycle, endSupplementCycle, addBrandUnverified, addProductUnverified, verifyProduct, getActiveStack, deleteSupplementCycle, updateStackAiTag } from "@/lib/supplements";
 import { localTodayIso } from "@/lib/dates";
 import { chat, isConfigured } from "@/lib/deepseek";
@@ -30,14 +30,12 @@ export async function submitRatingAction(formData: FormData) {
     dim4Score: num(formData.get("dim4"), 7),
     dim5Score: num(formData.get("dim5"), 7),
   });
-  revalidatePath("/supplements");
 }
 
 export async function likeRatingAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await likeRating(id);
-  revalidatePath("/supplements");
 }
 
 export async function startCycleAction(formData: FormData) {
@@ -52,14 +50,12 @@ export async function startCycleAction(formData: FormData) {
     dosage: s(formData.get("dosage")) || undefined,
     notes: s(formData.get("notes")) || undefined,
   });
-  revalidatePath("/supplements");
 }
 
 export async function endCycleAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await endSupplementCycle(id, localTodayIso(), s(formData.get("endNote")) || undefined);
-  revalidatePath("/supplements");
 }
 
 // ===== 提交新产品 (Tab 5) =====
@@ -98,14 +94,12 @@ export async function submitProductAction(formData: FormData) {
     cautions: s(formData.get("cautions")),
     submittedBy: s(formData.get("submitter")) || "匿名",
   });
-  revalidatePath("/supplements");
 }
 
 export async function verifyProductAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await verifyProduct(id);
-  revalidatePath("/supplements");
 }
 
 // ===== 我的补剂使用清单 =====
@@ -120,16 +114,12 @@ export async function addToMyStackAction(formData: FormData) {
     dosage: s(formData.get("dosage")) || undefined,
     notes: s(formData.get("notes")) || undefined,
   });
-  revalidatePath("/supplements");
-  revalidatePath("/training");
 }
 
 export async function removeFromMyStackAction(formData: FormData) {
   const id = num(formData.get("id"));
   if (!id) return;
   await deleteSupplementCycle(id);
-  revalidatePath("/supplements");
-  revalidatePath("/training");
 }
 
 /**
@@ -156,8 +146,7 @@ export async function analyzeMyStackAction() {
       }
       await updateStackAiTag(item.id, tag, reason);
     }
-    revalidatePath("/supplements");
-    return;
+      return;
   }
 
   const memory = await buildUserMemoryPrompt();
@@ -199,5 +188,4 @@ export async function analyzeMyStackAction() {
     if (!item.id) continue;
     await updateStackAiTag(Number(item.id), String(item.tag ?? ""), String(item.reason ?? ""));
   }
-  revalidatePath("/supplements");
 }
