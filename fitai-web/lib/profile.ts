@@ -1,10 +1,13 @@
 // 用户档案读写 — 对齐原 database.py 的 load_profile / save_profile / advanced_profile
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
 
-import { prisma, DEFAULT_USER_ID } from "./prisma";
+import { findFirst, insert, deleteMany, upsert } from "./local-db";
+
+export const DEFAULT_USER_ID = 1;
 
 export async function loadProfile() {
   // 原 load_profile() 返回最新一条 (ORDER BY id DESC LIMIT 1)
-  return prisma.userProfile.findFirst({ orderBy: { id: "desc" } });
+  return findFirst("userProfile", { orderBy: { id: "desc" } });
 }
 
 export async function saveProfile(data: {
@@ -19,12 +22,12 @@ export async function saveProfile(data: {
   dietaryRestrictions?: string | null;
 }) {
   // 原 save_profile() 先 DELETE 全部再 INSERT,这里行为对齐
-  await prisma.userProfile.deleteMany({});
-  return prisma.userProfile.create({ data });
+  await deleteMany("userProfile");
+  return insert("userProfile", data);
 }
 
 export async function loadAdvancedProfile() {
-  return prisma.advancedProfile.findUnique({ where: { userId: DEFAULT_USER_ID } });
+  return findFirst("advancedProfile", { where: { userId: DEFAULT_USER_ID } });
 }
 
 export async function saveAdvancedProfile(data: Record<string, any>) {
@@ -49,13 +52,14 @@ export async function saveAdvancedProfile(data: Record<string, any>) {
       clean[k] = Number.isFinite(n) ? n : null;
     }
   }
-  return prisma.advancedProfile.upsert({
-    where: { userId: DEFAULT_USER_ID },
-    create: { userId: DEFAULT_USER_ID, ...clean },
-    update: clean,
-  });
+  return upsert(
+    "advancedProfile",
+    { userId: DEFAULT_USER_ID },
+    { userId: DEFAULT_USER_ID, ...clean },
+    clean,
+  );
 }
 
 export async function clearAdvancedProfile() {
-  await prisma.advancedProfile.deleteMany({ where: { userId: DEFAULT_USER_ID } });
+  await deleteMany("advancedProfile", { userId: DEFAULT_USER_ID });
 }

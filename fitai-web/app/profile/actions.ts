@@ -1,6 +1,6 @@
-"use server";
+// 用户档案写操作 — 已从 Server Actions 改为纯客户端函数（写手机本地 IndexedDB）
+// 保存后由页面的 reload() 重新拉取数据，替代原 revalidatePath。
 
-import { revalidatePath } from "next/cache";
 import { saveProfile, saveAdvancedProfile, clearAdvancedProfile } from "@/lib/profile";
 import { saveMenstrualCycle, deleteMenstrualCycle, addMenstrualLog } from "@/lib/period";
 
@@ -27,8 +27,6 @@ export async function saveProfileAction(formData: FormData) {
     healthConditions: s(formData.get("healthConditions")) || null,
     dietaryRestrictions: s(formData.get("dietaryRestrictions")) || null,
   });
-  revalidatePath("/profile");
-  revalidatePath("/");
 }
 
 export async function saveAdvancedAction(formData: FormData) {
@@ -52,12 +50,10 @@ export async function saveAdvancedAction(formData: FormData) {
     measuredAt: s(formData.get("measuredAt")) || null,
     notes: s(formData.get("notes")) || null,
   });
-  revalidatePath("/profile");
 }
 
 export async function clearAdvancedAction() {
   await clearAdvancedProfile();
-  revalidatePath("/profile");
 }
 
 export async function saveCycleAction(formData: FormData) {
@@ -68,18 +64,14 @@ export async function saveCycleAction(formData: FormData) {
     autoAvoid: formData.get("autoAvoid") === "on" ? 1 : 0,
     notes: s(formData.get("cycleNotes")) || "",
   });
-  revalidatePath("/profile");
-  revalidatePath("/");
 }
 
 export async function deleteCycleAction() {
   await deleteMenstrualCycle();
-  revalidatePath("/profile");
 }
 
 export async function addCycleLogAction(formData: FormData) {
   const start = s(formData.get("logStartDate"));
   if (!start) return;
   await addMenstrualLog(start, s(formData.get("logEndDate")) || undefined, s(formData.get("logNotes")) || undefined);
-  revalidatePath("/profile");
 }

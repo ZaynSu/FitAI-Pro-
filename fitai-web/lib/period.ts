@@ -1,8 +1,9 @@
 // 经期管理 — 对齐 database.py 的 get_menstrual_cycle / save_menstrual_cycle /
 // menstrual_log / predict_period_dates / is_near_period
+// 数据层已从 Prisma 换成手机本地 IndexedDB (lib/local-db)
 
-import { prisma, DEFAULT_USER_ID } from "./prisma";
-
+import { findFirst, findMany, insert, update, upsert, deleteMany } from "./local-db";
+import { DEFAULT_USER_ID } from "./profile";
 import { toLocalIso } from "./dates";
 
 const MS_DAY = 86400000;
@@ -15,7 +16,7 @@ function parseIsoDate(s: string): Date {
 }
 
 export async function getMenstrualCycle() {
-  return prisma.menstrualCycle.findUnique({ where: { userId: DEFAULT_USER_ID } });
+  return findFirst("menstrualCycle", { where: { userId: DEFAULT_USER_ID } });
 }
 
 export async function saveMenstrualCycle(data: {
@@ -25,57 +26,43 @@ export async function saveMenstrualCycle(data: {
   autoAvoid?: number;
   notes?: string;
 }) {
-  return prisma.menstrualCycle.upsert({
-    where: { userId: DEFAULT_USER_ID },
-    create: {
-      userId: DEFAULT_USER_ID,
-      lastStartDate: data.lastStartDate,
-      cycleLength: data.cycleLength ?? 28,
-      periodLength: data.periodLength ?? 5,
-      autoAvoid: data.autoAvoid ?? 1,
-      notes: data.notes ?? null,
-    },
-    update: {
-      lastStartDate: data.lastStartDate,
-      cycleLength: data.cycleLength ?? 28,
-      periodLength: data.periodLength ?? 5,
-      autoAvoid: data.autoAvoid ?? 1,
-      notes: data.notes ?? null,
-    },
-  });
+  const payload = {
+    userId: DEFAULT_USER_ID,
+    lastStartDate: data.lastStartDate,
+    cycleLength: data.cycleLength ?? 28,
+    periodLength: data.periodLength ?? 5,
+    autoAvoid: data.autoAvoid ?? 1,
+    notes: data.notes ?? null,
+  };
+  return upsert("menstrualCycle", { userId: DEFAULT_USER_ID }, payload, payload);
 }
 
 export async function deleteMenstrualCycle() {
-  await prisma.menstrualCycle.deleteMany({ where: { userId: DEFAULT_USER_ID } });
-  await prisma.menstrualLog.deleteMany({ where: { userId: DEFAULT_USER_ID } });
+  await deleteMany("menstrualCycle", { userId: DEFAULT_USER_ID });
+  await deleteMany("menstrualLog", { userId: DEFAULT_USER_ID });
 }
 
 export async function addMenstrualLog(startDate: string, endDate?: string, notes?: string) {
   // 对齐 database.py add_menstrual_log: 同步更新 menstrual_cycle.last_start_date,
   // 让预测自动跟着实际经期校准
-  const cur = await prisma.menstrualCycle.findUnique({ where: { userId: DEFAULT_USER_ID } });
+  const cur = await getMenstrualCycle();
   if (cur) {
-    await prisma.menstrualCycle.update({
-      where: { userId: DEFAULT_USER_ID },
-      data: { lastStartDate: startDate },
-    });
+    await update("menstrualCycle", { userId: DEFAULT_USER_ID }, { lastStartDate: startDate });
   }
-  return prisma.menstrualLog.create({
-    data: {
-      userId: DEFAULT_USER_ID,
-      startDate,
-      endDate: endDate || null,
-      notes: notes || null,
-    },
+  return insert("menstrualLog", {
+    userId: DEFAULT_USER_ID,
+    startDate,
+    endDate: endDate || null,
+    notes: notes || null,
   });
 }
 
 export async function updateMenstrualLogEnd(id: number, endDate: string) {
-  return prisma.menstrualLog.update({ where: { id }, data: { endDate } });
+  return update("menstrualLog", { id }, { endDate });
 }
 
 export async function getRecentMenstrualLogs(limit = 12) {
-  return prisma.menstrualLog.findMany({
+  return findMany("menstrualLog", {
     where: { userId: DEFAULT_USER_ID },
     orderBy: { startDate: "desc" },
     take: limit,

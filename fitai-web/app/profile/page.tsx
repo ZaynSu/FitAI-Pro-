@@ -1,5 +1,7 @@
+"use client";
 // 用户档案 — 完整复刻 pages/1_用户档案.py
 // 基础档案 + 进阶档案 (体测/围度) + 经期管理 (女性,3 tab)
+// 数据层已改手机本地 IndexedDB，页面改客户端组件 (useLocalData)
 import { loadProfile, loadAdvancedProfile } from "@/lib/profile";
 import { getMenstrualCycle, getRecentMenstrualLogs, predictPeriodDates } from "@/lib/period";
 import {
@@ -10,9 +12,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Tabs } from "@/components/tabs";
 import { SaveForm } from "@/components/save-form";
 import { CollapsibleSection } from "@/components/collapsible-section";
+import { useLocalData, LoadingShell } from "@/lib/use-local-data";
 import { localTodayIso, toLocalIso, localDateBefore } from "@/lib/dates";
-
-export const dynamic = "force-dynamic";
 
 const GOAL_OPTS = ["增肌", "减脂", "运动表现提升", "健康维持", "康复恢复"];
 const LEVEL_OPTS = ["新手（运动不足1年）", "初级（1-2年）", "中级（3-5年）", "高级（5年以上）"];
@@ -23,12 +24,20 @@ const ADV_FIELDS = [
 ] as const;
 
 
-export default async function ProfilePage() {
-  const existing = await loadProfile();
-  const adv = existing ? await loadAdvancedProfile() : null;
-  const cycle = existing?.gender === "女" ? await getMenstrualCycle() : null;
-  const cycleLogs = existing?.gender === "女" ? await getRecentMenstrualLogs(12) : [];
-  const periodRanges = existing?.gender === "女" ? await predictPeriodDates(8) : [];
+export default function ProfilePage() {
+  const { data, loading, reload } = useLocalData(async () => {
+    const existing = await loadProfile();
+    const adv = existing ? await loadAdvancedProfile() : null;
+    const isF = existing?.gender === "女";
+    const cycle = isF ? await getMenstrualCycle() : null;
+    const cycleLogs = isF ? await getRecentMenstrualLogs(12) : [];
+    const periodRanges = isF ? await predictPeriodDates(8) : [];
+    return { existing, adv, cycle, cycleLogs, periodRanges };
+  });
+
+  if (loading || !data) return <LoadingShell />;
+
+  const { existing, adv, cycle, cycleLogs, periodRanges } = data;
   const hasAdv = !!(adv && ADV_FIELDS.some((k) => (adv as any)[k]));
 
   const bmi = existing && existing.height && existing.weight
@@ -52,7 +61,7 @@ export default async function ProfilePage() {
         hasData={!!existing}
         summary={existing ? `${existing.name} · ${existing.age ?? "—"}岁/${existing.gender ?? "—"} · ${existing.height ?? "—"}cm/${existing.weight ?? "—"}kg · ${existing.goal ?? "—"} · ${existing.fitnessLevel ?? "—"}` : ""}
       >
-        <SaveForm action={saveProfileAction} successMsg="✅ 基础档案已保存" className="card space-y-4">
+        <SaveForm action={saveProfileAction} onSuccess={reload} successMsg="✅ 基础档案已保存" className="card space-y-4">
           <SectionLabel>基本信息</SectionLabel>
           <div className="grid grid-cols-2 gap-3">
             <Field label="姓名" name="name" defaultValue={existing?.name ?? ""} required />
@@ -96,7 +105,7 @@ export default async function ProfilePage() {
 
           <details className="card mt-3" open={!hasAdv}>
             <summary className="cursor-pointer text-cyan-brand font-bold text-sm">📊 展开 / 填写 进阶档案</summary>
-            <SaveForm action={saveAdvancedAction} successMsg="✅ 进阶档案已保存" className="mt-4 space-y-4">
+            <SaveForm action={saveAdvancedAction} onSuccess={reload} successMsg="✅ 进阶档案已保存" className="mt-4 space-y-4">
               <SectionLabel>体测数据 (来自体脂秤或体检报告)</SectionLabel>
               <div className="grid md:grid-cols-3 gap-3">
                 <Field label="体脂率 (%)" name="bodyFatPct" type="number" step="0.1" min={0} max={80} defaultValue={adv?.bodyFatPct ?? ""} hint="女性 21-31% / 男性 10-22%" />
@@ -145,7 +154,7 @@ export default async function ProfilePage() {
               <button type="submit" className="btn-primary w-full">💾 保存进阶档案</button>
             </SaveForm>
             <div className="mt-3">
-              <ConfirmButton action={clearAdvancedAction} confirmLabel="再次点击清空进阶档案" successMsg="🗑️ 进阶档案已清空">
+              <ConfirmButton action={async () => { await clearAdvancedAction(); reload(); }} confirmLabel="再次点击清空进阶档案" successMsg="🗑️ 进阶档案已清空">
                 🗑️ 清空进阶档案
               </ConfirmButton>
             </div>
@@ -198,8 +207,8 @@ export default async function ProfilePage() {
                 ]}
               >
                 {{
-                  set: <CycleSettings cycle={cycle} />,
-                  log: <CycleLogs logs={cycleLogs} />,
+                  set: <CycleSettings cycle={cycle} reload={reload} />,
+                  log: <CycleLogs logs={cycleLogs} reload={reload} />,
                   pred: <CyclePredictions ranges={periodRanges} />,
                 }}
               </Tabs>
@@ -212,7 +221,7 @@ export default async function ProfilePage() {
 }
 
 // ===== Tab 1: 设置 =====
-function CycleSettings({ cycle }: { cycle: any }) {
+function CycleSettings({ cycle, reload }: { cycle: any; reload: () => void }) {
   const todayIso = localTodayIso();
   const defaultLast = cycle?.lastStartDate ?? localDateBefore(14);
 
@@ -224,7 +233,7 @@ function CycleSettings({ cycle }: { cycle: any }) {
         hasData={hasCycle}
         summary={hasCycle ? `周期 ${cycle.cycleLength ?? 28} 天 · 经期 ${cycle.periodLength ?? 5} 天 · 上次 ${cycle.lastStartDate}${cycle.autoAvoid ? " · 自动避开" : ""}` : ""}
       >
-        <SaveForm action={saveCycleAction} successMsg="✅ 经期设置已保存" className="card space-y-3">
+        <SaveForm action={saveCycleAction} onSuccess={reload} successMsg="✅ 经期设置已保存" className="card space-y-3">
           <div className="grid md:grid-cols-2 gap-3">
             <Field label="上次月经开始日期" name="lastStartDate" type="date" defaultValue={defaultLast} max={todayIso} required />
             <Field label="平均周期长度 (天)" name="cycleLength" type="number" min={21} max={45} defaultValue={cycle?.cycleLength ?? 28} hint="正常范围 21-35 天，平均 28 天" />
@@ -240,7 +249,7 @@ function CycleSettings({ cycle }: { cycle: any }) {
           <button className="btn-primary w-full">💾 保存经期设置</button>
         </SaveForm>
       </CollapsibleSection>
-      <ConfirmButton action={deleteCycleAction} confirmLabel="再次点击清空全部经期数据" successMsg="🗑️ 经期数据已清空">
+      <ConfirmButton action={async () => { await deleteCycleAction(); reload(); }} confirmLabel="再次点击清空全部经期数据" successMsg="🗑️ 经期数据已清空">
         🗑️ 清除所有经期数据
       </ConfirmButton>
     </div>
@@ -248,13 +257,13 @@ function CycleSettings({ cycle }: { cycle: any }) {
 }
 
 // ===== Tab 2: 经期记录 =====
-function CycleLogs({ logs }: { logs: any[] }) {
+function CycleLogs({ logs, reload }: { logs: any[]; reload: () => void }) {
   const todayIso = localTodayIso();
   return (
     <div className="space-y-3">
       <p className="text-slate-300 text-sm">📝 实际经期记录会让预测更准确。每次经期开始/结束时记录一下。</p>
 
-      <SaveForm action={addCycleLogAction} successMsg="✅ 经期已记录" resetOnSuccess className="card grid md:grid-cols-3 gap-2 items-end">
+      <SaveForm action={addCycleLogAction} onSuccess={reload} successMsg="✅ 经期已记录" resetOnSuccess className="card grid md:grid-cols-3 gap-2 items-end">
         <Field label="本次开始日期" name="logStartDate" type="date" defaultValue={todayIso} required />
         <Field label="本次结束日期 (如已结束)" name="logEndDate" type="date" defaultValue={todayIso} />
         <button className="btn-primary">➕ 记录这次经期</button>
