@@ -51,8 +51,13 @@ export function InjuryForm() {
           <textarea className="input" name="extra" rows={3} placeholder="有无肿胀？有无弹响？之前是否有过类似情况？" />
         </label>
 
-        <button className="btn-primary w-full" disabled={pending}>
-          {pending ? "AI 康复师评估中…（约 10-30 秒）" : "🔍 开始 AI 评估"}
+        <button className="btn-primary w-full flex items-center justify-center gap-2" disabled={pending}>
+          {pending ? (
+            <>
+              <span className="inline-block w-4 h-4 border-2 border-white/70 border-t-transparent rounded-full animate-spin" />
+              AI 康复师评估中…（约 10-30 秒）
+            </>
+          ) : "🔍 开始 AI 评估"}
         </button>
 
         <div className="text-xs text-slate-500 leading-relaxed bg-rose-brand/5 border-l-2 border-rose-brand/40 p-3 rounded">

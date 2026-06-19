@@ -4,6 +4,7 @@ import { chat, isConfigured } from "./deepseek";
 import { SYSTEM_PROMPTS } from "./prompts";
 import { buildUserMemoryPrompt } from "./memory";
 import { saveChat, clearChat } from "./chat";
+import { stripMarkdown, NO_MARKDOWN_HINT } from "./strip-markdown";
 
 export interface ChatTurn { role: "user" | "assistant"; content: string }
 
@@ -28,11 +29,12 @@ export async function runChat(
 
   try {
     const memory = await buildUserMemoryPrompt();
-    const sysPrompt = (SYSTEM_PROMPTS[module] ?? SYSTEM_PROMPTS.coach) + "\n\n" + memory;
-    const reply = await chat({
+    const sysPrompt = (SYSTEM_PROMPTS[module] ?? SYSTEM_PROMPTS.coach) + "\n\n" + NO_MARKDOWN_HINT + "\n\n" + memory;
+    const raw = await chat({
       messages: [{ role: "system", content: sysPrompt }, ...messages],
       temperature: 0.7,
     });
+    const reply = stripMarkdown(raw);
     if (save) await saveChat(module, "assistant", reply);
     return reply;
   } catch (err: any) {

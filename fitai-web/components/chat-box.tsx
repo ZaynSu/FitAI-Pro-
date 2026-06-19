@@ -84,7 +84,14 @@ export function ChatBox({
                     : "bg-ink-900/60 border border-ink-600 text-slate-200"
                 }`}
               >
-                {m.content || (loading && i === messages.length - 1 ? "思考中…" : "")}
+                {m.content
+                  ? m.content
+                  : loading && i === messages.length - 1
+                  ? <span className="inline-flex items-center gap-2 text-slate-400">
+                      <span className="inline-block w-4 h-4 border-2 border-cyan-brand border-t-transparent rounded-full animate-spin" />
+                      AI 正在思考…
+                    </span>
+                  : ""}
               </div>
             </div>
           ))

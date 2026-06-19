@@ -5,6 +5,7 @@ import { saveChat } from "@/lib/chat";
 import { chat, isConfigured } from "@/lib/deepseek";
 import { buildUserMemoryPrompt } from "@/lib/memory";
 import { SYSTEM_PROMPTS } from "@/lib/prompts";
+import { stripMarkdown, NO_MARKDOWN_HINT } from "@/lib/strip-markdown";
 
 export async function assessInjuryAction(formData: FormData): Promise<string> {
   const area = String(formData.get("area") || "");
@@ -36,14 +37,15 @@ export async function assessInjuryAction(formData: FormData): Promise<string> {
   let reply: string;
   try {
     const memory = await buildUserMemoryPrompt();
-    const sysPrompt = SYSTEM_PROMPTS.injury + "\n\n" + memory;
-    reply = await chat({
+    const sysPrompt = SYSTEM_PROMPTS.injury + "\n\n" + NO_MARKDOWN_HINT + "\n\n" + memory;
+    const raw = await chat({
       messages: [
         { role: "system", content: sysPrompt },
         { role: "user", content: question },
       ],
       temperature: 0.6,
     });
+    reply = stripMarkdown(raw);
   } catch (e: any) {
     reply = `[AI 评估失败] ${e?.message ?? e}`;
   }
