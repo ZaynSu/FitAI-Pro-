@@ -204,7 +204,7 @@ function PlansTab({ plans, editId, reload }: { plans: any[]; editId?: string; re
   if (editId) {
     let daysObj: any = {};
     try { daysObj = editing ? JSON.parse(editing.daysData) : {}; } catch {}
-    return <PlanEditCard isNew={isNew} editing={editing} daysObj={daysObj} />;
+    return <PlanEditCard isNew={isNew} editing={editing} daysObj={daysObj} onSaved={reload} />;
   }
 
   return (

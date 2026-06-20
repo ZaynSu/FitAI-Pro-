@@ -12,10 +12,13 @@ export function PlanEditCard({
   isNew,
   editing,
   daysObj,
+  onSaved,
 }: {
   isNew: boolean;
   editing: any;
   daysObj: any;
+  /** 保存成功后刷新父页面计划列表(否则静态导出下新计划不显示) */
+  onSaved?: () => void;
 }) {
   const router = useRouter();
   return (
@@ -23,7 +26,7 @@ export function PlanEditCard({
       action={isNew ? createManualPlanAction : updatePlanAction}
       successMsg={isNew ? "✅ 计划已创建" : "✅ 计划已更新"}
       className="card space-y-4"
-      onSuccess={() => router.push("/training?tab=plans")}
+      onSuccess={() => { onSaved?.(); router.push("/training?tab=plans"); }}
     >
       {!isNew && <input type="hidden" name="id" value={editing.id} />}
       <p className="text-cyan-brand font-bold text-lg">{isNew ? "✨ 新建计划" : "✏️ 编辑计划"}</p>

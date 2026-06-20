@@ -106,12 +106,13 @@ export default function HomePage() {
       {/* 5 模块入口 */}
       <section>
         <p className="font-display text-xl text-cyan-brand mt-2 mb-3">⚡ 功能模块</p>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           <ModuleCard href="/profile" emoji="👤" title="用户档案" sub="身高体重 · 健身目标" />
+          <ModuleCard href="/training" emoji="🏋️" title="力量训练" sub="AI 教练 · 训练日历 · 打卡" />
+          <ModuleCard href="/posture" emoji="🧍" title="体态评估" sub="拍照 AI 体态识别" />
           <ModuleCard href="/supplements" emoji="💊" title="补剂推荐" sub="个性化补剂 · AI 营养师" />
-          <ModuleCard href="/injury" emoji="🩺" title="伤病筛查" sub="AI 康复师 · 风险评估" />
-          <ModuleCard href="/training" emoji="🏋️" title="力量训练" sub="AI 计划 · 训练日历 · 打卡" />
           <ModuleCard href="/equipment" emoji="🛡️" title="辅助工具" sub="护具 · 助力带 · 恢复" />
+          <ModuleCard href="/injury" emoji="🩺" title="伤病筛查" sub="AI 康复师 · 风险评估" />
         </div>
       </section>
 
