@@ -215,7 +215,7 @@ function PlansTab({ plans, editId, reload }: { plans: any[]; editId?: string; re
       </div>
 
       {plans.length === 0 ? (
-        <div className="card text-slate-400 text-sm">还没有计划模板。从「AI 训练计划」生成保存,或点右上角「手动新建」</div>
+        <div className="card text-slate-400 text-sm">还没有计划模板。让「🤖 AI 教练」生成后保存,或点右上角「手动新建」</div>
       ) : (
         plans.map((p) => {
           let days: Record<string, any> = {};
@@ -268,9 +268,13 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile, calVie
 
       {calView === "month" && <MonthView key={calMonth} calMonth={calMonth} profile={profile} />}
 
-      {/* 顶部:默认时间 + 一键安排 */}
-      <div className="card">
-        <div className="grid md:grid-cols-3 gap-4 items-end">
+      {/* 顶部:默认时间 + 一键安排(默认折叠,需要时展开) */}
+      <details className="card">
+        <summary className="cursor-pointer list-none flex items-center justify-between text-slate-200 font-bold text-sm">
+          <span>⚙️ 训练时间 & 一键安排</span>
+          <span className="text-slate-500 text-xs">点击展开 ▾</span>
+        </summary>
+        <div className="grid md:grid-cols-3 gap-4 items-end mt-4">
           <SaveForm action={setDefaultTimeAction} successMsg="✅ 默认时间已保存" onSuccess={reload}>
             <label>
               <span className="label">⏰ 默认训练时间</span>
@@ -311,7 +315,7 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile, calVie
             </SaveForm>
           </details>
         </div>
-      </div>
+      </details>
 
       {/* 周列表(仅周视图) */}
       {calView === "week" && days.map((d: any) => (
@@ -355,9 +359,13 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile, calVie
         </div>
       ))}
 
-      {/* 单日安排 */}
-      <SaveForm action={quickScheduleAction} successMsg="✅ 已安排" resetOnSuccess onSuccess={reload} className="card grid md:grid-cols-12 gap-2 items-end">
-        <p className="md:col-span-12 text-slate-300 font-bold text-sm">📝 单日安排</p>
+      {/* 单日安排(默认折叠,需要时展开) */}
+      <details className="card">
+        <summary className="cursor-pointer list-none flex items-center justify-between text-slate-300 font-bold text-sm">
+          <span>📝 单日安排</span>
+          <span className="text-slate-500 text-xs">点击展开 ▾</span>
+        </summary>
+        <SaveForm action={quickScheduleAction} successMsg="✅ 已安排" resetOnSuccess onSuccess={reload} className="grid md:grid-cols-12 gap-2 items-end mt-4">
         <label className="md:col-span-4">
           <span className="label">选择计划</span>
           <select className="input" name="planId" required>
@@ -372,7 +380,8 @@ function CalendarTab({ plans, weekStart, schedules, defaultTime, profile, calVie
           </select>
         </label>
         <button className="btn-primary md:col-span-3">安排</button>
-      </SaveForm>
+        </SaveForm>
+      </details>
     </div>
   );
 }
@@ -488,7 +497,7 @@ function TodayTab({ session, schedules, plans, weekdayIdx, reload }: any) {
       )}
 
       {!plans.length ? (
-        <div className="card text-slate-400 text-sm">还没有计划模板,请先在「AI 训练计划」或「计划模板库」创建</div>
+        <div className="card text-slate-400 text-sm">还没有计划模板,请先用「🤖 AI 教练」生成或在「📋 计划库」手动新建</div>
       ) : (
         <>
           <p className="text-slate-300 font-bold">或临时选一个计划开始(按当前日期智能匹配):</p>
