@@ -1,283 +1,97 @@
 <div align="center">
 
-# 🏋️ FitAI Pro
+# 🏋️ FitAI Pro · 移动端（离线安卓版）
 
-**面向中国健身用户的本地 AI 一体化训练 · 营养 · 装备助手**
+**一个可离线运行的 AI 健身 App —— 数据全存手机本地，AI 从手机直连，不需要服务器**
 
-*An AI-Powered Fitness Assistant for Chinese Users*
-
-[![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.30+-FF4B4B.svg)](https://streamlit.io/)
-[![Ollama](https://img.shields.io/badge/Ollama-llama3-000000.svg)](https://ollama.com/)
-[![License: MIT](https://img.shields.io/badge/License-XIT-green.svg)](LICENSE)
+`Next.js 14` · `Capacitor` · `IndexedDB` · `TypeScript` · `DeepSeek` · `通义千问 VL`
 
 </div>
 
 ---
 
-## 📖 项目简介
+## 这是什么
 
-**FitAI Pro** 是一款基于本地大模型（Ollama + llama3）的一体化健身助手，专为中国市场设计。
+由 [FitAI Pro 全栈 Web 版](https://github.com/ZaynSu/fitai-pro-v2) 改造而来：把依赖服务器的部分全部搬到手机本地，用 **Capacitor** 打包成可独立安装、**完全离线运行**的安卓 APK。
 
-不同于市面上大众化的健身 App，FitAI Pro 专注于**主流产品忽略的细分人群**——女性新手、有伤病史的用户、追求科学化训练的进阶玩家。
+| | 全栈 Web 版 | 移动端（本仓库） |
+|---|---|---|
+| 数据 | Prisma + SQLite（服务器） | **IndexedDB**（手机本地，杀进程不丢） |
+| 逻辑 | Server Actions（服务端） | **客户端函数**（手机本地跑） |
+| AI | 服务端转发 | **CapacitorHttp 从手机直连** DeepSeek / 千问（非流式，绕过 WebView 跨域） |
+| 形态 | 联网网页 | **离线安卓 APK** |
 
-### 💡 为什么做这个？
-
-现有健身 App 的 AI 教练能力普遍有限：
-
-- ❌ 对女性新手不够友好（动辄推荐高难度动作）
-- ❌ 忽视经期、伤病等特殊身体状态
-- ❌ 补剂和装备信息混乱，缺乏真实用户评测
-- ❌ 不会基于用户的体测数据（体脂率、围度）做个性化推荐
-
-FitAI Pro 通过 **Prompt 工程 + 结构化领域知识库** 解决这些问题。
+功能与 Web 版一致：用户档案 · 力量训练（含 AI 教练 / 3D 疲劳图 / 进步曲线）· 补剂推荐 · 辅助工具 · 伤病筛查 · 体态评估。
 
 ---
 
-## ✨ 核心功能
+## 架构改造三步（核心）
 
-### 五大模块概览
-
-| 模块 | 主要功能 |
-|------|---------|
-| 👤 **用户档案** | 基础档案 + 进阶档案（体脂率、肌肉量、16 项围度数据） |
-| 💊 **补剂中心** | 25 个品类 · 20+ 主流品牌 · 49 个产品 · 五维社区评分 |
-| 🩺 **伤病筛查** | AI 康复师对话 + 训练备注关键词预警（14 部位 × 6 类不适） |
-| 🏋️ **力量训练** | AI 计划生成 / 训练日历 / 今日打卡 / AI 联动建议 / 进步曲线 |
-| 🛡️ **辅助工具** | 8 大品类 · 30+ 品牌 · 五维评分 + 多条评测日记 |
-| 🌸 **经期管理** | 4 位 PIN 隐私保护 · 周期预测 · 训练自动避开 |
-
-### 特色亮点
-
-**🤖 AI 多角色 Prompt 编排**
-
-训练师 · 营养师 · 康复师 · 装备顾问 · 默认顾问，5 个角色独立 Prompt，用户体测数据动态注入。
-
-**📈 训练计划智能解析**
-
-将 AI 自然语言输出自动解析为结构化训练数据（部位、动作、组数、次数），支持单日 / 周计划自动识别。
-
-**🌸 经期智能避训**
-
-基于历史数据预测下次经期，训练计划自动避开经期前后 3 天；4 位 PIN 密码保护隐私数据。
-
-**🏆 虎扑风评分社区**
-
-补剂和辅助工具均采用列表概览 + 详情页双层结构，支持五维评分、多条评测日记、服用周期追踪。
+1. **数据层** → `lib/local-db.ts`：基于 IndexedDB 的本地文档库，提供贴近 Prisma 的 `findMany/insert/upsert/...`；品牌/产品目录从 SQLite 一次性导出为 `lib/seed-catalog.json`，首次启动灌库。
+2. **页面/逻辑** → 所有页面 `"use client"` + `useLocalData` 客户端取数；Server Actions 改成本地函数。
+3. **AI 直连** → `capacitor.config.ts` 开启 `CapacitorHttp`，`window.fetch` 走原生 HTTP 绕过 CORS；密钥用 `NEXT_PUBLIC_*` 打进包。
 
 ---
 
-## 🎬 项目截图
-
-### 首页 - 训练总览
-
-![首页](screenshots/01-home.png)
-
-### 用户档案 - 基础信息 + 进阶体测
-
-![用户档案](screenshots/02-profile.png)
-
-### 补剂中心 - 虎扑风评分社区
-
-![补剂](screenshots/03-supplements.png)
-
-### 伤病筛查 - AI 康复师对话
-
-![伤病筛查](screenshots/04-injury.png)
-
-### 力量训练 - AI 计划生成
-
-![力量训练](screenshots/05-training.png)
-
-### 辅助工具 - 八大品类
-
-![辅助工具](screenshots/06-equipment.png)
-
-### 经期管理 - 隐私保护 + 智能避训
-
-![经期管理](screenshots/07-menstrual.png)
-
----
-
-## 🚀 快速开始
-
-### 环境要求
-
-- Python 3.10+
-- [Ollama](https://ollama.com/) 已安装并下载 llama3 模型
-- Windows / macOS / Linux
-
-### 安装步骤
+## 本地开发
 
 ```bash
-# 1. 克隆项目
-git clone https://github.com/ZaynSu/fitai-pro.git
-cd fitai-pro
-
-# 2. 安装依赖
-pip install -r requirements.txt
-
-# 3. 启动 Ollama 服务并下载模型
-ollama serve
-ollama pull llama3
-
-# 4. 初始化数据库（首次运行）
-python seed_brands.py
-
-# 5. 启动应用
-streamlit run app.py
+npm install
+cp .env.example .env      # 填入 NEXT_PUBLIC_DEEPSEEK_API_KEY 等
+npm run dev               # 浏览器调试 http://localhost:3000
 ```
 
-浏览器打开 `http://localhost:8501` 即可使用。
+> 浏览器里 AI 调用会受 CORS 限制（CapacitorHttp 只在真机生效），调 UI / 本地数据没问题；真实 AI 体验请装 APK。
 
 ---
 
-## 🏗️ 技术架构
+## 打包成 APK
 
-### 技术栈
+**前置**（详见 [`MOBILE.md`](./MOBILE.md)）：
+- Node.js + **Java 17**（推荐用 Android Studio 自带 JBR）
+- **Android SDK**：platform-35 / build-tools-35 / platform-tools
+- 新建 `android/local.properties` 写一行：`sdk.dir=你的Android\\Sdk\\路径`
 
-| 层 | 技术 | 用途 |
-|---|---|---|
-| 前端 | Streamlit + 自研 hupu_ui 组件库 | 多页面交互、虎扑风评分卡片、深色主题 |
-| AI | Ollama (本地部署) + llama3:8b | 五角色 Prompt 编排 |
-| 后端 | Python 3.10 + 标准库 | 业务逻辑、Prompt 编排、数据解析 |
-| 数据 | SQLite | 12+ 张表、ON CONFLICT 数据演进 |
-| 可视化 | Altair + 自研 SVG/HTML | 进步曲线、月历、围度对比 |
-
-### 项目结构
-
+**出包**：
+```bash
+npm run build             # next 静态导出到 out/
+npx cap sync android      # 把 out/ 同步进安卓壳
+cd android
+./gradlew assembleDebug   # 需先 export JAVA_HOME 指向 JDK17
 ```
-fitai-pro/
-├── app.py                  # 主入口（首页 + 5 个模块入口）
-├── ai_engine.py            # Ollama AI 引擎 + 多角色 Prompt
-├── database.py             # SQLite 数据层（12+ 张表）
-├── training_helpers.py     # 训练计划 NLP 解析 + 伤病预警
-├── supplement_data.py      # 补剂分类配置（25 品类）
-├── equipment_data.py       # 辅助工具数据（30+ 产品）
-├── seed_brands.py          # 品牌产品种子数据
-├── hupu_ui.py              # 虎扑风 UI 组件库
-├── pages/
-│   ├── 1_用户档案.py
-│   ├── 2_补剂推荐.py
-│   ├── 3_伤病筛查.py
-│   ├── 4_力量训练.py
-│   └── 5_辅助工具.py
-├── screenshots/            # 项目截图
-└── requirements.txt
-```
+产物：`android/app/build/outputs/apk/debug/app-debug.apk` —— 传到手机点开安装即可（需允许「安装未知来源应用」）。
 
 ---
 
-## 💡 核心算法亮点
+## ⚠️ 关于密钥的安全提醒
 
-### 1. 训练计划智能解析器
+移动端是**纯客户端**，AI 密钥会被**打进 APK**。因此：
+- 本仓库**只提交 `.env.example`（占位符）**，真实 `.env` 已被 gitignore，**切勿提交真实密钥**。
+- 打出来的 APK 只适合**自用 / 测试**，不要公开分发（密钥可被逆向提取）。
+- 要给别人跑，让他们自己在 `.env` 填 `NEXT_PUBLIC_DEEPSEEK_API_KEY` 再打包。
 
-**问题**：AI 返回的是自然语言，需要解析为结构化训练数据。
+---
 
-**解决**：
-- 关键词加权评分识别天数、部位、动作、组数次数
-- 用户提问 + AI 回复前 800 字加权识别部位
-- 用户问"一天臀腿训练"被误判为全身计划的 bug 已修复
+## 技术栈
 
-### 2. 部位识别加权算法
+| 层 | 选型 |
+|---|---|
+| 框架 | Next.js 14 App Router（`output: 'export'` 静态导出） |
+| 打包 | Capacitor（安卓原生壳 + CapacitorHttp 原生网络） |
+| 本地存储 | IndexedDB（自封装 `lib/local-db.ts`） |
+| AI | DeepSeek（文本）+ 通义千问 VL（视觉），手机直连 |
+| 3D / 图表 | react-three-fiber / three.js + 自绘 SVG |
 
-```python
-# top 2 ≥ 1 且 ≥ top 1 × 25% 时判为组合训练
-if scores[top2] >= 1 and scores[top2] >= scores[top1] * 0.25:
-    muscle_group = f"{top1}+{top2}"  # 如 "胸+三头"
 ```
-
-### 3. AI Prompt 工程
-
-多层注入：基础角色 → 用户档案 → 进阶体测数据 → 特殊规则
-
-```python
-# 女性新手 6 大禁推动作
-FEMALE_BEGINNER_FORBIDDEN = [
-    "标准引体向上", "双杠臂屈伸",
-    "负重保加利亚分腿蹲", "奥林匹克举",
-    # ...
-]
+app/        # 各页面(全 "use client")
+components/ # 交互组件(action-button / save-form / 3D / 聊天框 ...)
+lib/        # local-db · ai-chat · deepseek · intensity · seed-catalog.json ...
+android/    # Capacitor 安卓原生工程(打 APK 用)
+prisma/     # schema(本地库结构参考) + 种子脚本
 ```
-
-强制开场白：让 AI 必须说"根据你的进阶档案我为你设计了..."，让用户感知到个性化。
-
-### 4. Streamlit Widget 重建机制
-
-**问题**：Streamlit 硬规则——widget 一旦用 key 实例化，value 参数会被忽略，session_state 也不能修改。
-
-**解决**：generation 编号机制
-
-```python
-# 每次按"全部勾选 / 全部取消"按钮，generation +1
-_ck_key = f"keep_{msg_hash}_g{generation}_{i}"
-# Streamlit 把它当全新 widget 创建
-st.checkbox(value=default_checked, key=_ck_key)
-```
-
----
-
-## 📊 项目数据
-
-- **代码量**：约 9,700 行 Python
-- **数据表**：12+ 张
-- **AI Prompt 角色**：5 个
-- **补剂产品**：49 个 / 20+ 品牌 / 25 品类
-- **辅助工具**：30+ 产品 / 8 大品类
-- **开发周期**：8 个月（断续）/ 3 个月集中开发
-
----
-
-## 🛣️ Roadmap
-
-### ✅ 已完成
-
-- 5 大功能模块
-- AI 多角色 Prompt 编排
-- 经期管理 + 隐私保护
-- 虎扑风评分社区
-- 训练计划 NLP 解析
-- 进阶体测档案 + AI 个性化
-
-### 🔄 进行中
-
-- 邀请真实用户试用（目标 5-10 人）
-- 收集反馈持续迭代
-
-### 📋 计划中
-
-- 移动端重做（Webview / Flutter）
-- AI 输出自动化评估管线（LLM-as-Judge）
-- 训练动作示范视频集成
-- 多用户登录系统
-
----
-
-## 👤 作者
-
-**粟展** ([@ZaynSu](https://github.com/ZaynSu))
-
-湘潭理工学院 数据科学与大数据技术在读 · 关注 AI 应用、健身科学化、女性健康
-
----
-
-## 🙏 致谢
-
-- [Ollama](https://ollama.com/) — 本地大模型运行环境
-- [Streamlit](https://streamlit.io/) — 单人快速做出全栈应用的利器
-- 感谢指导老师对项目的支持
 
 ---
 
 ## 📄 License
 
-[XIT License](LICENSE) © 2026 粟展
-
----
-
-<div align="center">
-
-⭐ **如果这个项目对你有启发，欢迎 Star！**
-
-</div>
-
+MIT
